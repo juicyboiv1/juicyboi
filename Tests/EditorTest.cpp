@@ -7,6 +7,7 @@
 #include "PluginEditor.h"
 #include "gui/AmpHead.h"
 #include "gui/MetalBadge.h"
+#include "gui/BrushedMetal.h"
 #include <cstdio>
 
 namespace
@@ -445,6 +446,98 @@ int editorValidation()
         const bool dark = pp.getShownLed() < 0.5f;
         check ("PITCH mode button toggles its parameter; LED follows pitch_on", before != after && lit && dark
                && drawer.getPitchMode (1, 0).getComponentID() == "m5150_pitch_whammy");
+    }
+
+    // Rev3.3.1: brushed black-metal panels
+    {
+        namespace bm = jb::gui::brushed;
+        auto lum = [] (juce::Colour c) { return 0.299f * c.getFloatRed() + 0.587f * c.getFloatGreen() + 0.114f * c.getFloatBlue(); };
+        const juce::Rectangle<float> size (0.0f, 0.0f, 136.0f, 282.0f);
+        const auto a = bm::render (size, 8.0f, bm::charcoal (303), 2.0f);
+        const auto b = bm::render (size, 8.0f, bm::charcoal (303), 2.0f);
+        bool same = a.getWidth() == b.getWidth() && a.getHeight() == b.getHeight();
+        for (int y = 0; same && y < a.getHeight(); ++y)
+            for (int x = 0; same && x < a.getWidth(); ++x)
+                same = a.getPixelAt (x, y) == b.getPixelAt (x, y);
+        check ("brushed metal: same seed renders pixel-identical images", same);
+        const auto c = bm::render (size, 8.0f, bm::charcoal (101), 2.0f);
+        bool differs = false;
+        for (int y = 0; ! differs && y < c.getHeight(); y += 7)
+            for (int x = 0; ! differs && x < c.getWidth(); x += 5)
+                differs = c.getPixelAt (x, y) != a.getPixelAt (x, y);
+        check ("brushed metal: a different seed gives a different grain", differs);
+
+        // scale stable: the 1x and 2x renders have the same average brightness (grain is a function of design position)
+        auto meanLum = [&] (const juce::Image& im)
+        {
+            double sum = 0.0; int n = 0;
+            const auto pad = (int) (bm::shadowPad * (float) im.getWidth() / (size.getWidth() + 2.0f * bm::shadowPad));
+            for (int y = pad + im.getHeight() / 6; y < im.getHeight() - pad - im.getHeight() / 6; ++y)
+                for (int x = pad + im.getWidth() / 6; x < im.getWidth() - pad - im.getWidth() / 6; ++x)
+                { sum += lum (im.getPixelAt (x, y)); ++n; }
+            return (float) (sum / juce::jmax (1, n));
+        };
+        const auto m1 = meanLum (bm::render (size, 8.0f, bm::charcoal (303), 1.0f)), m2 = meanLum (a), m3 = meanLum (bm::render (size, 8.0f, bm::charcoal (303), 3.0f));
+        std::printf ("  mean luminance of the panel body: 1x %.3f  2x %.3f  3x %.3f\n", m1, m2, m3);
+        check ("brushed metal: same brightness at 1x, 2x and 3x (crisper, not different)", std::abs (m1 - m2) < 0.012f && std::abs (m3 - m2) < 0.012f);
+        check ("brushed metal: charcoal, never pure black, and clearly lighter than the 0x0b0b0b background",
+               m2 > 0.14f && m2 < 0.34f && m2 > lum (juce::Colour (0xff0b0b0b)) + 0.10f);
+        // anisotropic: neighbouring pixels along a row match far better than down a column
+        double dRow = 0.0, dCol = 0.0; int n = 0;
+        for (int y = a.getHeight() / 3; y < a.getHeight() * 2 / 3; ++y)
+            for (int x = a.getWidth() / 3; x < a.getWidth() * 2 / 3; ++x)
+            {
+                dRow += std::abs (lum (a.getPixelAt (x, y)) - lum (a.getPixelAt (x + 1, y)));
+                dCol += std::abs (lum (a.getPixelAt (x, y)) - lum (a.getPixelAt (x, y + 1)));
+                ++n;
+            }
+        std::printf ("  neighbour difference along the grain %.5f, across it %.5f\n", dRow / n, dCol / n);
+        check ("brushed metal: grain is horizontal (less variation along a row than across rows)", dRow * 2.0 < dCol);
+        // bevel: lighter at the top edge, darker at the bottom edge than the body just inside
+        const int pad2 = juce::roundToInt (bm::shadowPad * 2.0f), cx = a.getWidth() / 2;
+        const float topEdge = lum (a.getPixelAt (cx, pad2 + 1)), topIn = lum (a.getPixelAt (cx, pad2 + 12));
+        const float botEdge = lum (a.getPixelAt (cx, a.getHeight() - pad2 - 2)), botIn = lum (a.getPixelAt (cx, a.getHeight() - pad2 - 14));
+        std::printf ("  edge/body luminance: top %.3f/%.3f  bottom %.3f/%.3f\n", topEdge, topIn, botEdge, botIn);
+        check ("brushed metal: lighter bevel on the top edge, darker on the bottom edge", topEdge > topIn && botEdge < botIn);
+        check ("brushed metal: a soft drop shadow outside the panel (transparent far away)",
+               a.getPixelAt (cx, a.getHeight() - pad2 + 4).getAlpha() > 10 && a.getPixelAt (cx, a.getHeight() - pad2 + 4).getAlpha() < 200
+               && a.getPixelAt (0, 0).getAlpha() == 0);
+
+        // cache: one image per size/scale, reused, bounded
+        bm::clearCache();
+        {
+            juce::Image img (juce::Image::ARGB, 300, 300, true);
+            juce::Graphics g (img);
+            bm::paintPanel (g, size.withPosition (20.0f, 10.0f), 8.0f, bm::charcoal (303));
+            bm::paintPanel (g, size.withPosition (50.0f, 10.0f), 8.0f, bm::charcoal (303));
+            check ("brushed metal: repaints at another position reuse the cached image", bm::getCacheSize() == 1);
+            for (int i = 0; i < 60; ++i)
+                bm::paintPanel (g, juce::Rectangle<float> (0.0f, 0.0f, 40.0f + (float) i, 30.0f), 4.0f, bm::charcoal (1));
+            check ("brushed metal: the cache is bounded", bm::getCacheSize() <= 24);
+        }
+
+        // the editor really paints it: panel body is lighter than the surround, text stays legible
+        setParam (p, "preamp_model", 0.0f);
+        ed->getHead().syncModelNow();
+        const auto head = ed->getHead().createComponentSnapshot (ed->getHead().getLocalBounds(), true, 2.0f);
+        const auto sampleLum = [&] (int dx, int dy) { return lum (head.getPixelAt (dx * 2, dy * 2)); };
+        float panelMean = 0.0f; int pn = 0;
+        for (int x = 760; x < 774; x += 2) for (int y = 300; y < 312; y += 2) { panelMean += sampleLum (x, y); ++pn; }
+        panelMean /= (float) pn;
+        check ("brushed metal: the amp control panel paints lighter than the old 0x1a1a1a..0x070707 black", panelMean > 0.16f);
+        // WCAG relative luminance (linear light) contrast of the cream label text on the panel
+        auto rel = [] (juce::Colour c)
+        {
+            auto lin = [] (float v) { return v <= 0.03928f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); };
+            return 0.2126f * lin (c.getFloatRed()) + 0.7152f * lin (c.getFloatGreen()) + 0.0722f * lin (c.getFloatBlue());
+        };
+        float worst = 1.0e9f, brightest = 0.0f;
+        for (int x = 760; x < 774; x += 2)
+            for (int y = 300; y < 312; y += 2)
+                brightest = juce::jmax (brightest, rel (head.getPixelAt (x * 2, y * 2)));
+        worst = (rel (jb::gui::colours::creme) + 0.05f) / (brightest + 0.05f);
+        std::printf ("  cream label vs the brightest panel pixel: %.1f : 1\n", worst);
+        check ("brushed metal: cream label contrast against the brightest panel grain stays above 4.5:1 (WCAG AA)", worst > 4.5f);
     }
     return failures;
 }

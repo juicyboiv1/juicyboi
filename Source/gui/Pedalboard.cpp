@@ -2,6 +2,7 @@
 #include "../PluginProcessor.h"
 #include "../Parameters.h"
 #include "../LevelTaper.h"
+#include "BrushedMetal.h"
 
 namespace jb::gui
 {
@@ -92,15 +93,23 @@ void Pedal::paint (Graphics& g)
     auto b = getLocalBounds().toFloat().reduced (2.0f);
     const auto radius = kind == Kind::stomp ? 14.0f : 8.0f;
 
-    g.setColour (Colours::black.withAlpha (0.6f));
-    g.fillRoundedRectangle (b.translated (2.0f, 4.0f), radius);
-    ColourGradient cg (body, b.getX(), b.getY(), bodyDark, b.getX(), b.getBottom(), false);
-    g.setGradientFill (cg);
-    g.fillRoundedRectangle (b, radius);
-    // bevel
-    ColourGradient bevel (Colours::white.withAlpha (0.35f), b.getX(), b.getY(), Colours::black.withAlpha (0.5f), b.getX(), b.getBottom(), false);
-    g.setGradientFill (bevel);
-    g.drawRoundedRectangle (b.reduced (0.75f), radius, 1.5f);
+    if (brushedMetalSeed != 0)
+    {
+        // black enclosure: brushed charcoal metal with bevel + shadow (cached image)
+        brushed::paintPanel (g, b, radius, brushed::charcoal (brushedMetalSeed));
+    }
+    else
+    {
+        g.setColour (Colours::black.withAlpha (0.6f));
+        g.fillRoundedRectangle (b.translated (2.0f, 4.0f), radius);
+        ColourGradient cg (body, b.getX(), b.getY(), bodyDark, b.getX(), b.getBottom(), false);
+        g.setGradientFill (cg);
+        g.fillRoundedRectangle (b, radius);
+        // bevel
+        ColourGradient bevel (Colours::white.withAlpha (0.35f), b.getX(), b.getY(), Colours::black.withAlpha (0.5f), b.getX(), b.getBottom(), false);
+        g.setGradientFill (bevel);
+        g.drawRoundedRectangle (b.reduced (0.75f), radius, 1.5f);
+    }
 
     if (kind == Kind::stomp)
     {
@@ -310,6 +319,8 @@ Pedalboard::Pedalboard (JuicyboiAudioProcessor& p, Component* popupParent)
       unused5150Input (p.apvts, jb::params::ampId (1, jb::params::AmpSlot::inputTrim), ParamSlider::Style::pedalKnob),
       preampOut (p.apvts, pid::preampOut, "PRE", "FULL", true, true)
 {
+    gate.brushedMetalSeed = 202;   // Rev3.3.1: the black enclosures get the brushed black-metal finish
+    cab.brushedMetalSeed  = 303;
     for (auto* pd : { &boost, &eq, &gate, &cab, &pitch })
         addAndMakeVisible (*pd);
     addAndMakeVisible (tuner);

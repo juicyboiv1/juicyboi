@@ -1,4 +1,5 @@
 #include "TunerPedal.h"
+#include "BrushedMetal.h"
 #include <map>
 #include "../PluginProcessor.h"
 #include "../Parameters.h"
@@ -126,24 +127,13 @@ void TunerPedal::paint (Graphics& g)
     auto b = getLocalBounds().toFloat().reduced (2.0f);
     const float radius = 12.0f;
 
-    // gloss-black enclosure
-    g.setColour (Colours::black.withAlpha (0.6f));
-    g.fillRoundedRectangle (b.translated (2.0f, 4.0f), radius);
-    ColourGradient body (Colour (0xff2b2d31), b.getX(), b.getY(), Colour (0xff0b0c0e), b.getX(), b.getBottom(), false);
-    body.addColour (0.08, Colour (0xff3a3c41));
-    body.addColour (0.62, Colour (0xff121316));
-    body.addColour (0.64, Colour (0xff1d1e22));      // seam between display and switch halves
-    g.setGradientFill (body);
-    g.fillRoundedRectangle (b, radius);
-    // glossy highlight down the left edge
-    ColourGradient sheen (Colours::white.withAlpha (0.16f), b.getX() + 4.0f, 0, Colours::transparentWhite, b.getX() + 26.0f, 0, false);
-    g.setGradientFill (sheen);
-    g.fillRoundedRectangle (b.withWidth (26.0f).reduced (0.0f, 6.0f), radius);
-    ColourGradient bevel (Colours::white.withAlpha (0.28f), b.getX(), b.getY(), Colours::black.withAlpha (0.6f), b.getX(), b.getBottom(), false);
-    g.setGradientFill (bevel);
-    g.drawRoundedRectangle (b.reduced (0.75f), radius, 1.4f);
+    // Rev3.3.1: brushed black-metal enclosure (was gloss black), same shape and layout
+    brushed::paintPanel (g, b, radius, brushed::charcoal (101));
+    // seam between the display and switch halves
     g.setColour (Colours::black.withAlpha (0.55f));
     g.drawLine (b.getX() + 6.0f, 172.0f, b.getRight() - 6.0f, 172.0f, 1.2f);
+    g.setColour (Colours::white.withAlpha (0.10f));
+    g.drawLine (b.getX() + 6.0f, 173.2f, b.getRight() - 6.0f, 173.2f, 0.8f);
 
     paintDisplay (g, displayArea);
 

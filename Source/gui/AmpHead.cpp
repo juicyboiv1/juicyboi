@@ -4,6 +4,7 @@
 #include "../LevelTaper.h"
 #include "../dsp/Amp5150.h"
 #include "MetalBadge.h"
+#include "BrushedMetal.h"
 
 namespace jb::gui
 {
@@ -444,18 +445,8 @@ void AmpHead::paintStatic (Graphics& g, int m)
 
     // --- control panel
     {
-        g.setColour (Colours::black.withAlpha (0.7f));
-        g.fillRoundedRectangle (panelArea.expanded (2.0f).translated (0.0f, 2.0f), 6.0f);
-        ColourGradient pg (lead ? Colour (0xff141414) : Colour (0xff1a1a1a), 0, panelArea.getY(),
-                           Colour (0xff070707), 0, panelArea.getBottom(), false);
-        g.setGradientFill (pg);
-        g.fillRoundedRectangle (panelArea, 5.0f);
-        Random rng (lead ? 77 : 33);
-        for (float y = panelArea.getY() + 2.0f; y < panelArea.getBottom() - 2.0f; y += 1.5f)
-        {
-            g.setColour (Colours::white.withAlpha (0.008f + 0.012f * rng.nextFloat()));
-            g.fillRect (panelArea.getX() + 3.0f, y, panelArea.getWidth() - 6.0f, 0.6f);
-        }
+        // Rev3.3.1: brushed black-metal control panel (cached image at this cache's scale)
+        brushed::paintPanel (g, panelArea, 5.0f, brushed::charcoal (lead ? 77u : 33u));
         Path edge; edge.addRoundedRectangle (panelArea, 5.0f);
         ColourGradient eg (colours::chromeHi.withAlpha (0.8f), 0, panelArea.getY(), colours::chromeLo, 0, panelArea.getBottom(), false);
         g.setGradientFill (eg);

@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "dsp/CabSim.h"
+#include "gui/BrushedMetal.h"
 #include "dsp/Filters.h"
 #include <cmath>
 #include <complex>
@@ -233,6 +234,64 @@ int main (int argc, char** argv)
         set (p, "preamp_model", 0.0f);
         ed.getHead().syncModelNow();
         drawer.syncAmpNow();
+    }
+    // Rev3.3.1: brushed black-metal panels (amp panel, GATE, CAB, TUNE) at close range
+    {
+        set (p, "tuner_on", 0.0f);
+        tp.previewDisplay.reset();
+        tp.refreshNow();
+        set (p, "pitch_on", 0.0f);
+        set (p, "preamp_model", 0.0f);
+        ed.setDrawerOpen (true);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+        drawer.pollLedsNow();
+        const juce::Rectangle<int> panelLeft (30, 282, 330, 128), panelRight (700, 282, 372, 128);
+        shootPart (ed.getHead(), panelLeft, "rev3.3.1-closeup-rectifier-panel-left", 5.0f);
+        shootPart (ed.getHead(), panelRight, "rev3.3.1-closeup-rectifier-panel-right", 5.0f);
+        shootPart (drawer, drawer.getGatePedal().getBounds().expanded (6), "rev3.3.1-closeup-gate", 4.0f);
+        shootPart (drawer, drawer.getCabPedal().getBounds().expanded (8), "rev3.3.1-closeup-cab", 4.0f);
+        shootPart (drawer, tunerRect, "rev3.3.1-closeup-tuner", 4.0f);
+        // pure texture: a patch of the GATE enclosure with no controls on it, 10x
+        shootPart (drawer, juce::Rectangle<int> (drawer.getGatePedal().getX() + 8, drawer.getGatePedal().getY() + 6, 96, 40),
+                   "rev3.3.1-closeup-texture-gate-top", 10.0f);
+        set (p, "preamp_model", 1.0f);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+        shootPart (ed.getHead(), panelLeft, "rev3.3.1-closeup-5150-panel-left", 5.0f);
+        shootPart (ed.getHead(), panelRight, "rev3.3.1-closeup-5150-panel-right", 5.0f);
+        set (p, "preamp_model", 0.0f);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+    }
+    // Rev3.3.1 paint cost: first render of each panel per scale, then the cached repaint
+    {
+        namespace bm = jb::gui::brushed;
+        struct P { const char* name; juce::Rectangle<float> r; float rad; unsigned seed; };
+        const P panels[] = { { "amp panel 1032x120", { 0, 0, 1032, 120 }, 5.0f, 33 }, { "GATE 156x278", { 0, 0, 156, 278 }, 14.0f, 202 },
+                             { "CAB 132x278", { 0, 0, 132, 278 }, 8.0f, 303 }, { "TUNE 116x278", { 0, 0, 116, 278 }, 12.0f, 101 } };
+        for (float sc : { 1.0f, 2.0f })
+        {
+            double firstMs = 0.0, cachedUs = 0.0;
+            bm::clearCache();
+            juce::Image target (juce::Image::ARGB, (int) (1100 * sc), (int) (300 * sc), true);
+            for (auto& pn : panels)
+            {
+                juce::Graphics g (target);
+                g.addTransform (juce::AffineTransform::scale (sc));
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                bm::paintPanel (g, pn.r, pn.rad, bm::charcoal (pn.seed));
+                const auto t1 = juce::Time::getMillisecondCounterHiRes();
+                firstMs += t1 - t0;
+                const int reps = 200;
+                const auto t2 = juce::Time::getMillisecondCounterHiRes();
+                for (int i = 0; i < reps; ++i) bm::paintPanel (g, pn.r, pn.rad, bm::charcoal (pn.seed));
+                const auto t3 = juce::Time::getMillisecondCounterHiRes();
+                std::printf ("brushed %.0fx  %-20s first paint %6.2f ms   cached repaint %7.1f us\n", (double) sc, pn.name, t1 - t0, (t3 - t2) * 1000.0 / reps);
+                cachedUs += (t3 - t2) * 1000.0 / reps;
+            }
+            std::printf ("brushed %.0fx  all four panels: first paint total %.1f ms, cached repaint total %.0f us\n", (double) sc, firstMs, cachedUs);
+        }
     }
     // Filter-response plot (analytic digital biquads, 48 kHz)
     {

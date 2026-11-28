@@ -25,6 +25,9 @@ public:
     std::vector<Caption> captions;
     juce::Rectangle<float> titleArea;
     float titleSize = 30.0f;
+    /** Rev3.3.1: give a black pedal (GATE, CAB) the brushed black-metal finish; 0 = off,
+        otherwise the grain seed (docs/brushed-metal.md). Coloured pedals leave it 0. */
+    unsigned brushedMetalSeed = 0;
     juce::Point<float> ledCentre;
     std::function<float()> ledAmount;            ///< 0 = off .. 1 = lit
     std::function<juce::Colour()> ledColour;

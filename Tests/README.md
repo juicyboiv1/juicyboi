@@ -196,3 +196,11 @@ session with Boost on.
 - `JB_CPU_PITCH=mono|poly juicyboi_dynamics cpu` measures the whole plugin with
   PITCH on (−12 st).
 - Do not regenerate `rev3.2.2-bypass.f32` from later code.
+
+## Rev3.3.1
+
+- **`EditorTest`** ("brushed metal"): deterministic grain (same seed identical, different
+  seed differs), same brightness at 1x / 2x / 3x, charcoal well above the background,
+  horizontal grain, top-lit bevel, soft shadow, bounded image cache, and cream-label
+  contrast on the real amp panel. Audio tests are unchanged; the bypass renders still match.
+- `juicyboi_screenshots` writes `rev3.3.1-closeup-*.png`.
