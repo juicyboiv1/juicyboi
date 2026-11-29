@@ -4,6 +4,7 @@
 #include "PluginEditor.h"
 #include "dsp/CabSim.h"
 #include "gui/BrushedMetal.h"
+#include "gui/HexMesh.h"
 #include "dsp/Filters.h"
 #include <cmath>
 #include <complex>
@@ -284,6 +285,49 @@ int main (int argc, char** argv)
         set (p, "preamp_model", 0.0f);
         ed.getHead().syncModelNow();
         shoot (ed, "rev3.3.2-editor-rectifier-closed");
+        ed.setDrawerOpen (true);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+    }
+    // Rev3.3.3: lifted brushed metal + 5150 hexagonal grille
+    {
+        set (p, "tuner_on", 0.0f);
+        tp.previewDisplay.reset();
+        tp.refreshNow();
+        set (p, "pitch_on", 0.0f);
+        set (p, "preamp_model", 1.0f);
+        ed.setDrawerOpen (false);
+        ed.getHead().syncModelNow();
+        shoot (ed, "rev3.3.3-editor-5150-closed");
+        const juce::Rectangle<int> mesh (40, 36, 420, 220);
+        shootPart (ed.getHead(), mesh, "rev3.3.3-closeup-5150-hex-mesh", 4.0f);
+        shootPart (ed.getHead(), mesh, "rev3.3.3-closeup-5150-hex-mesh@2x", 2.0f);
+        const auto badge = jb::gui::AmpHead::badgeBounds().expanded (10.0f).toNearestInt();
+        shootPart (ed.getHead(), badge, "rev3.3.3-closeup-5150-badge-on-mesh", 5.0f);
+        const juce::Rectangle<int> panelLeft (30, 282, 330, 128), panelRight (700, 282, 372, 128);
+        shootPart (ed.getHead(), panelLeft, "rev3.3.3-closeup-5150-panel-left", 5.0f);
+        shootPart (ed.getHead(), panelRight, "rev3.3.3-closeup-5150-panel-right", 5.0f);
+        ed.setDrawerOpen (true);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+        shoot (ed, "rev3.3.3-editor-5150-drawer-open");
+        shootPart (drawer, drawer.getLocalBounds(), "rev3.3.3-pedalboard-5150", 2.0f);
+        shootPart (drawer, drawer.getGatePedal().getBounds().expanded (6), "rev3.3.3-closeup-gate", 4.0f);
+        shootPart (drawer, drawer.getCabPedal().getBounds().expanded (8), "rev3.3.3-closeup-cab", 4.0f);
+        shootPart (drawer, tunerRect, "rev3.3.3-closeup-tuner", 4.0f);
+        shootPart (drawer, juce::Rectangle<int> (drawer.getGatePedal().getX() + 8, drawer.getGatePedal().getY() + 6, 96, 40),
+                   "rev3.3.3-closeup-texture-gate-top", 10.0f);
+        set (p, "preamp_model", 0.0f);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+        shoot (ed, "rev3.3.3-editor-rectifier-drawer-open");
+        shootPart (ed.getHead(), panelLeft, "rev3.3.3-closeup-rectifier-panel-left", 5.0f);
+        shootPart (ed.getHead(), panelRight, "rev3.3.3-closeup-rectifier-panel-right", 5.0f);
+        ed.setDrawerOpen (false);
+        ed.getHead().syncModelNow();
+        shoot (ed, "rev3.3.3-editor-rectifier-closed");
+        // a tight crop of the blonde grille, to confirm it was left alone
+        shootPart (ed.getHead(), juce::Rectangle<int> (40, 36, 420, 220), "rev3.3.3-closeup-rectifier-grille", 3.0f);
         ed.setDrawerOpen (true);
         ed.getHead().syncModelNow();
         drawer.syncAmpNow();

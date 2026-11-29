@@ -1,9 +1,9 @@
-# Brushed black-metal panels (Rev3.3.2)
+# Brushed black-metal panels (Rev3.3.3)
 
 GUI only. The audio, DSP, parameters, parameter IDs, saved state, layout, control sizes,
 the plugin name ("juicyboi Rev3"), the Standalone app name ("juicyboi Rev3.app"), bundle
 IDs / codes and the build steps are unchanged. Only the version number moves
-(3.3.1 to 3.3.2, in `CMakeLists.txt`). Rev3.3.1 introduced the finish; Rev3.3.2 gives every brushed surface — including the 5150-inspired control panel — a stronger, more visible texture.
+(3.3.2 to 3.3.3, in `CMakeLists.txt`). Rev3.3.1 introduced the finish and Rev3.3.2 strengthened the grain. Rev3.3.3 lifts the deep blacks (Retina/P3 was crushing them) and pushes the grain and sheen further, on every brushed surface including both amp panels.
 
 ## Why
 
@@ -36,19 +36,19 @@ Not changed on purpose:
 
 `Source/gui/BrushedMetal.{h,cpp}` renders one panel image with:
 
-1. **Charcoal base.** A vertical gradient from `0xff373a3f` (top) to `0xff1e2024` (bottom).
-   Slightly darker than 3.3.1 so the stronger grain still reads as black metal, not grey.
-   Never pure black.
-2. **Horizontal brushing (Rev3.3.2, stronger than 3.3.1).** A mix of fine 0.5-design-unit
-   rows and coarser ~1.6 / ~4.5 du bands, plus along-the-row streaks at short, medium and
-   long scales. Grain amplitude is about 9 % of full scale. Occasional longer, deeper
-   brush scratches (sparse thin strokes, plus rarer darker gouges) run across the panel.
-   A little per-pixel micro-noise gives a real-metal feel at 2x without looking like TV
-   static. Body highlights are softly compressed so they stay charcoal.
+1. **Charcoal base (Rev3.3.3, lifted).** A vertical gradient from `0xff4e5157` (top) to
+   `0xff32353a` (bottom), mid around `#45484d`. After grain, sheen and bevel, every body
+   pixel is floored at `#2a2c30` so Retina and P3 displays cannot crush the texture to
+   black. The drop shadow is a lifted `#16181c`, not `#000`. It still reads as dark
+   black-anodized metal, not grey.
+2. **Horizontal brushing (stronger than 3.3.2).** A mix of fine 0.5-design-unit rows and
+   coarser ~1.6 / ~4.5 du bands, plus along-the-row streaks at short, medium and long
+   scales. Grain amplitude is about 12.5 % of full scale. Occasional longer, deeper
+   brush scratches and a little per-pixel micro-noise remain. Body highlights are softly
+   compressed (hard cap 0.360) so cream labels stay at WCAG AA.
 3. **Anisotropic sheen.** Three soft horizontal light bands (around 18 %, 48 % and 82 % of
    the height, the upper one strongest), brighter toward the middle of the panel, and
-   modulated by the grain so the strokes catch the light like real brushed metal. A touch
-   more pronounced than 3.3.1, still subtle.
+   modulated by the grain. A step more pronounced than 3.3.2, still not glossy.
 4. **Bevel.** A 0.45-unit dark hairline outline, then a 1.4-unit lighter edge on the top and
    left and a darker one on the bottom and right (light from the top-left; follows the rounded
    corners).
@@ -58,6 +58,28 @@ Not changed on purpose:
 Existing chrome edges, inner keylines and screws are still drawn on top, so the panels keep
 their style. Corner screws were not added to the helper: the amp panel, the stomp pedals and
 the tuner already have their own.
+
+## Black-lift audit (Rev3.3.3)
+
+Retina / P3 was crushing anything near `#000`. Surfaces that are not intentional holes
+were lifted:
+
+| Surface | Was | Now |
+|---|---|---|
+| Brushed body floor (including bevel) | could go below `#1e2024` | `#2a2c30` |
+| Editor void / root gradient | `#0b0b0b`, `#1b1b1b`..`#070707` | `#1a1c20`, `#2a2c30`..`#18191c` |
+| Tolex | `#151515` | `#222428` |
+| Pedalboard felt | `#141414` | `#1e2024` |
+| Pedal rails | `#000000` | `#2a2c30` |
+| Rubber feet | down to `#050505` | down to `#1a1c20` |
+| Badge plate | `#1e1e1e`..`#050505` | `#32353a`..`#2a2c30` |
+| Knob / LED bezels (darkest stops) | `#050505`..`#0a0a0a` | `#1a1c20`..`#2a2c30` |
+| IR drop slots, tuner glass, hex cavities | `#0b0b0b` / `#07090c` / true black | `#1c1e22` / `#14161a` (still clearly recessed) |
+
+Ink (`#141414`) on cream plates was left dark so those labels keep their contrast. The
+Rectifier's blonde grille was left alone aside from this audit (it was never a near-black
+fill). The 5150 grille is a new hex mesh (`docs/hex-grille.md`), not a black lift of the
+old basketweave.
 
 ## Same finish on both amps
 
@@ -105,10 +127,10 @@ and never pure black, the grain is horizontal (neighbour difference along a row 
 below across rows), grain contrast is stronger than Rev3.3.1, both amp-panel seeds have a
 wide luminance range and similar mean / std (the 5150 is not flatter), bevel is lighter at
 the top and darker at the bottom, a soft shadow sits outside the panel, the cache reuses
-and is bounded, and both painted faceplates stay lighter than the old flat black with cream
+and is bounded, body pixels stay at or above #2a2c30, and both painted faceplates stay lighter than the old flat black with cream
 label contrast above 4.5 : 1 (WCAG AA) against the brightest grain. The audio smoke tests,
 including the PITCH / pedal bypass renders, are unchanged and still pass bit-exactly, since
 nothing in the DSP was touched.
 
-`juicyboi_screenshots <dir>` writes `rev3.3.2-*.png` (full UI for both amps, plus close-ups
-of each control panel, GATE, CAB, TUNE and a 10x texture patch).
+`juicyboi_screenshots <dir>` writes `rev3.3.3-*.png` (full UI for both amps, close-ups of
+each control panel, GATE, CAB, TUNE, and the 5150 hex mesh).

@@ -13,7 +13,7 @@ namespace
     const Colour tunerLit    { 0xffff9a2e };   // amber: off pitch
     const Colour tunerInTune { 0xff3dff8a };   // bright green: in tune
     const Colour tunerUnlit  { 0xff1a1d22 };
-    const Colour glass       { 0xff07090c };
+    const Colour glass       { 0xff14161a };   // Rev3.3.3: lifted recess, still clearly a window
     const Colour noteWhite   { 0xffeaf2ff };
 
     /** A seven-segment style glyph for A..G (plus the dash), drawn from
@@ -160,7 +160,7 @@ void TunerPedal::paint (Graphics& g)
 void TunerPedal::paintDisplay (Graphics& g, Rectangle<float> r)
 {
     // recessed glass window
-    g.setColour (Colours::black);
+    g.setColour (colours::recess);
     g.fillRoundedRectangle (r.expanded (2.0f), 6.0f);
     ColourGradient gl (glass.brighter (0.25f), r.getX(), r.getY(), glass, r.getX(), r.getBottom(), false);
     g.setGradientFill (gl);

@@ -212,3 +212,12 @@ session with Boost on.
   matching the Rectifier (similar mean and std), and cream-label contrast above 4.5 : 1
   (WCAG AA) on both painted faceplates.
 - `juicyboi_screenshots` writes `rev3.3.2-*.png` (full UI and close-ups for both amps).
+
+## Rev3.3.3
+
+- **`EditorTest`** ("brushed metal"): lifted charcoal (mean mid-grey-below, body pixels no
+  darker than #2a2c30), stronger grain than 3.3.1, WCAG AA cream contrast on both amps.
+- **`EditorTest`** ("hex mesh"): deterministic honeycomb, holes ~8-10 design units, cavities
+  darker than the webbing, same brightness at 1x/2x/3x, cached, the 5150 faceplate paints
+  the mesh (Rectifier stays blonde basketweave) and keeps the jagged metal badge on top.
+- `juicyboi_screenshots` writes `rev3.3.3-*.png` (both amps, hex-mesh close-ups, pedalboard).

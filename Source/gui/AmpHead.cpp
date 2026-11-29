@@ -5,6 +5,7 @@
 #include "../dsp/Amp5150.h"
 #include "MetalBadge.h"
 #include "BrushedMetal.h"
+#include "HexMesh.h"
 
 namespace jb::gui
 {
@@ -419,9 +420,26 @@ void AmpHead::paintStatic (Graphics& g, int m)
     g.setColour (Colours::black);
     g.drawRoundedRectangle (all.reduced (0.5f), 12.0f, 1.0f);
 
-    // --- grille + piping
-    paintBasketweave (g, grilleArea, lead);
-    g.setColour (lead ? Colour (0xff3c3c3c) : colours::creme.withAlpha (0.9f));
+    // --- grille + piping (Rev3.3.3: 5150 gets a hexagonal perforated metal mesh)
+    if (lead)
+    {
+        hexmesh::paint (g, grilleArea);
+        // soft inner shadow around the opening (lifted charcoal, not #000)
+        const auto d = 18.0f;
+        auto edge = [&] (Rectangle<float> r, float x1, float y1, float x2, float y2)
+        {
+            ColourGradient cg (Colour (0xff16181c).withAlpha (0.55f), x1, y1, Colour (0xff16181c).withAlpha (0.0f), x2, y2, false);
+            g.setGradientFill (cg);
+            g.fillRect (r);
+        };
+        edge (grilleArea.withHeight (d), 0, grilleArea.getY(), 0, grilleArea.getY() + d);
+        edge (grilleArea.withTrimmedTop (grilleArea.getHeight() - d), 0, grilleArea.getBottom(), 0, grilleArea.getBottom() - d);
+        edge (grilleArea.withWidth (d), grilleArea.getX(), 0, grilleArea.getX() + d, 0);
+        edge (grilleArea.withTrimmedLeft (grilleArea.getWidth() - d), grilleArea.getRight(), 0, grilleArea.getRight() - d, 0);
+    }
+    else
+        paintBasketweave (g, grilleArea, false);
+    g.setColour (lead ? Colour (0xff4a4e54) : colours::creme.withAlpha (0.9f));
     g.drawRoundedRectangle (grilleArea.expanded (3.0f), 5.0f, 2.4f);
     g.setColour (Colours::black.withAlpha (0.6f));
     g.drawRoundedRectangle (grilleArea.expanded (5.0f), 6.0f, 1.0f);
@@ -434,7 +452,7 @@ void AmpHead::paintStatic (Graphics& g, int m)
         Path rim; rim.addRoundedRectangle (badge, 12.0f);
         fillChrome (g, rim, badge);
         const auto inner = badge.reduced (4.0f);
-        ColourGradient plate (Colour (0xff1e1e1e), inner.getX(), inner.getY(), Colour (0xff050505), inner.getX(), inner.getBottom(), false);
+        ColourGradient plate (Colour (0xff32353a), inner.getX(), inner.getY(), Colour (0xff2a2c30), inner.getX(), inner.getBottom(), false);
         g.setGradientFill (plate);
         g.fillRoundedRectangle (inner, 9.0f);
         g.setColour (colours::creme.withAlpha (0.7f));

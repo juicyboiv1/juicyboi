@@ -38,7 +38,7 @@ void drawLed (Graphics& g, Point<float> c, float r, Colour lit, float amount)
         g.fillEllipse (c.x - r * 3.2f, c.y - r * 3.2f, r * 6.4f, r * 6.4f);
     }
     // bezel
-    g.setColour (Colour (0xff0a0a0a));
+    g.setColour (Colour (0xff1a1c20));
     g.fillEllipse (c.x - r * 1.35f, c.y - r * 1.35f, r * 2.7f, r * 2.7f);
     const auto body = colours::ledOff.interpolatedWith (lit, amount);
     ColourGradient lens (body.brighter (0.6f * amount + 0.1f), c.x - r * 0.4f, c.y - r * 0.5f, body.darker (0.4f), c.x + r, c.y + r, true);
@@ -130,7 +130,7 @@ void Rev1LookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h,
     else
     {
         // Ribbed black pedal knob
-        ColourGradient body (Colour (0xff353535), c.x, c.y - r, Colour (0xff050505), c.x, c.y + r, false);
+        ColourGradient body (Colour (0xff353535), c.x, c.y - r, Colour (0xff1a1c20), c.x, c.y + r, false);
         g.setGradientFill (body);
         g.fillEllipse (c.x - r, c.y - r, 2 * r, 2 * r);
         for (int i = 0; i < 36; ++i)
@@ -140,7 +140,7 @@ void Rev1LookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h,
             g.drawLine (Line<float> (polar (c, r * 0.80f, a), polar (c, r * 0.99f, a)), 1.0f);
         }
         const auto tr = r * 0.76f;
-        ColourGradient top (Colour (0xff2c2c2c), c.x, c.y - tr, Colour (0xff0c0c0c), c.x, c.y + tr, false);
+        ColourGradient top (Colour (0xff2c2c2c), c.x, c.y - tr, Colour (0xff1e2024), c.x, c.y + tr, false);
         g.setGradientFill (top);
         g.fillEllipse (c.x - tr, c.y - tr, 2 * tr, 2 * tr);
         g.setColour (Colours::white.withAlpha (0.08f));
@@ -179,7 +179,7 @@ void Rev1LookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h,
         g.fillRect (cx + 6.0f, ty - 0.6f, len, 1.2f);
     }
     // slot
-    g.setColour (Colour (0xff111111));
+    g.setColour (Colour (0xff1a1c20));
     g.fillRoundedRectangle (cx - 2.5f, top - 4.0f, 5.0f, bottom - top + 8.0f, 2.5f);
     g.setColour (Colours::white.withAlpha (0.35f));
     g.fillRect (cx + 2.5f, top - 3.0f, 0.8f, bottom - top + 6.0f);
@@ -189,7 +189,7 @@ void Rev1LookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h,
     auto cap = Rectangle<float> (capW, capH).withCentre ({ cx, pos });
     g.setColour (Colours::black.withAlpha (0.45f));
     g.fillRoundedRectangle (cap.translated (0.0f, 1.5f), 2.5f);
-    ColourGradient cg (Colour (0xff3a3a3a), cap.getX(), cap.getY(), Colour (0xff070707), cap.getX(), cap.getBottom(), false);
+    ColourGradient cg (Colour (0xff3a3a3a), cap.getX(), cap.getY(), Colour (0xff2a2c30), cap.getX(), cap.getBottom(), false);
     g.setGradientFill (cg);
     g.fillRoundedRectangle (cap, 2.5f);
     g.setColour (colours::creme);

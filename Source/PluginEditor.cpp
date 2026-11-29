@@ -52,7 +52,7 @@ void JuicyboiAudioProcessorEditor::setDrawerOpen (bool shouldBeOpen)
 
 void JuicyboiAudioProcessorEditor::paint (Graphics& g)
 {
-    g.fillAll (Colour (0xff0b0b0b));
+    g.fillAll (jb::gui::colours::voidBg);
 }
 
 void JuicyboiAudioProcessorEditor::resized()
@@ -66,14 +66,14 @@ void JuicyboiAudioProcessorEditor::resized()
 
 void JuicyboiAudioProcessorEditor::Root::paint (Graphics& g)
 {
-    ColourGradient bg (Colour (0xff1b1b1b), 0, 0, Colour (0xff070707), 0, (float) getHeight(), false);
+    ColourGradient bg (Colour (0xff2a2c30), 0, 0, Colour (0xff18191c), 0, (float) getHeight(), false);
     g.setGradientFill (bg);
     g.fillAll();
     // rubber feet between head and drawer
     for (auto x : { 64.0f, 976.0f })
     {
         const auto r = Rectangle<float> (x, (float) jb::gui::AmpHead::designHeight - 6.0f, 60.0f, 12.0f);
-        ColourGradient fg (Colour (0xff2a2a2a), r.getX(), r.getY(), Colour (0xff050505), r.getX(), r.getBottom(), false);
+        ColourGradient fg (Colour (0xff3a3c40), r.getX(), r.getY(), Colour (0xff1a1c20), r.getX(), r.getBottom(), false);
         g.setGradientFill (fg);
         g.fillRoundedRectangle (r, 4.0f);
     }

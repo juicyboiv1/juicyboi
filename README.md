@@ -1,4 +1,4 @@
-# juicyboi — heavy-riff preamp (Rev3, v3.3.2)
+# juicyboi — heavy-riff preamp (Rev3, v3.3.3)
 
 A desktop guitar preamp plugin / standalone app (e.g. guitar DI through a Focusrite
 interface) built with JUCE 9.
@@ -543,7 +543,8 @@ tools/tonestack/
   CabFilterTest.cpp        cab HPF/LPF vs analytic biquad, bypass, state, sample rates
 docs/cab-filters.md        Rev3.2.2 cab HPF/LPF placement, ranges, bypass, tests
 docs/pitch-shift.md        Rev3.3 PITCH pedal: modes, engines, latency decision, tests
-docs/brushed-metal.md      Rev3.3.2 brushed black-metal panels (stronger grain, both amps) (amp panels, TUNE, GATE, CAB)
+docs/brushed-metal.md      Rev3.3.3 brushed black-metal panels (lifted blacks, stronger grain)
+docs/hex-grille.md          Rev3.3.3 5150 hexagonal perforated metal grille (amp panels, TUNE, GATE, CAB)
   PitchShiftTest.cpp       Rev3.3 PITCH: intervals, toggles, bypass vs v3.2.2, clicks, latency, CPU
   BypassRender.h           renders behind Tests/rev3.2.2-bypass.f32 (captured once from v3.2.2)
 ```

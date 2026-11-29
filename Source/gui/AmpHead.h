@@ -7,10 +7,11 @@ class JuicyboiAudioProcessor;
 
 namespace jb::gui
 {
-/** Rev1 amp head: tolex, corner caps, basketweave grille with the only amp badge,
+/** Rev1 amp head: tolex, corner caps, grille with the only amp badge,
     and a black control panel with unlabelled chrome knobs (tooltips name them).
     The front-panel Model toggle is the `preamp_model` parameter: flipping it fades
-    (~200 ms) between the Rectifier faceplate (blonde grille) and the all-black 5150 faceplate.
+    (~200 ms) between the Rectifier faceplate (blonde basketweave grille) and the 5150
+    faceplate (hexagonal perforated metal mesh, Rev3.3.3).
     Rev2.4: each faceplate is bound to its own amp's parameter set (docs/per-amp-state.md). */
 class AmpHead final : public juce::Component, private juce::Timer
 {

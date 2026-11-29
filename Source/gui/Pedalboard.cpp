@@ -214,7 +214,7 @@ void IRDropZone::paint (Graphics& g)
 {
     auto b = getLocalBounds().toFloat().reduced (1.0f);
     const auto loaded = proc.hasCabIR (amp, slot);
-    g.setColour (hovering ? Colour (0xff2f4a22) : Colour (0xff0b0b0b));
+    g.setColour (hovering ? Colour (0xff2f4a22) : colours::recess);
     g.fillRoundedRectangle (b, 4.0f);
     Path border; border.addRoundedRectangle (b, 4.0f);
     if (loaded)
@@ -659,7 +659,7 @@ void Pedalboard::paint (Graphics& g)
     // pedal rails
     for (auto y : { 100.0f, 190.0f, 280.0f })
     {
-        g.setColour (Colours::black);
+        g.setColour (colours::panelBlack);
         g.fillRect (26.0f, y, interior.getWidth() - 52.0f, 14.0f);
         g.setColour (Colours::white.withAlpha (0.06f));
         g.fillRect (26.0f, y, interior.getWidth() - 52.0f, 1.0f);

@@ -134,6 +134,15 @@ namespace
     inline float clamp01 (float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 }
 
+
+float effectivePaintScale (Graphics& g)
+{
+    // Software renderers include the current AffineTransform in this factor
+    // (sqrt of the transform determinant), so a panel painted into the amp-head's
+    // scaled cache is rasterised at the cache's native pixel size, not upscaled.
+    return jmax (0.25f, g.getInternalContext().getPhysicalPixelScaleFactor());
+}
+
 Image render (Rectangle<float> panelSize, float cornerRadius, const Style& st, float scale)
 {
     const float w = panelSize.getWidth(), h = panelSize.getHeight();
@@ -176,7 +185,7 @@ Image render (Rectangle<float> panelSize, float cornerRadius, const Style& st, f
             if (cover <= 0.0f)
             {
                 const auto a = (uint8) jlimit (0, 255, roundToInt (shadowA * 255.0f));
-                *(PixelARGB*) (line + px * 4) = PixelARGB (a, 0, 0, 0);
+                *(PixelARGB*) (line + px * 4) = PixelARGB (a, 0x16, 0x18, 0x1c);  // lifted shadow, not #000
                 continue;
             }
 
@@ -189,7 +198,7 @@ Image render (Rectangle<float> panelSize, float cornerRadius, const Style& st, f
             for (int s = 0; s < sub; ++s)
                 gsum += grainAt (dx + half.x, (dy + half.y) + ((float) s + 0.5f - (float) sub * 0.5f) / (sy * (float) sub) , st.seed);
             const float gr = gsum / (float) sub;
-            const float gk = 0.092f * st.grain;                               // Rev3.3.2: stronger visible grain
+            const float gk = 0.125f * st.grain;                               // Rev3.3.3: further contrast, lifted base
             cr += gr * gk; cg += gr * gk; cb += gr * gk * 1.04f;
 
             // --- anisotropic sheen: slightly stronger, three soft horizontal bands
@@ -201,17 +210,17 @@ Image render (Rectangle<float> panelSize, float cornerRadius, const Style& st, f
                 const float along = 0.62f + 0.38f * std::sin (xl * 3.14159265f)                // brighter toward the middle
                                     + 0.10f * vnoise (xl * 5.0f, st.seed ^ 0x77U, 5);
                 const float mod = 0.70f + 0.30f * gr;                                          // grain catches the light
-                const float s = st.sheen * (0.145f * b1 + 0.055f * b2 + 0.070f * b3) * along * mod;
+                const float s = st.sheen * (0.180f * b1 + 0.070f * b2 + 0.090f * b3) * along * mod;
                 cr += (1.0f - cr) * s * 1.0f; cg += (1.0f - cg) * s * 1.0f; cb += (1.0f - cb) * s * 1.02f;
             }
 
-            // keep body highlights in charcoal so cream labels stay at WCAG AA
+            // keep body highlights in charcoal so cream labels stay at WCAG AA (4.5:1)
             {
                 const float luma = 0.299f * cr + 0.587f * cg + 0.114f * cb;
-                const float cap = 0.355f;
+                const float cap = 0.360f;
                 if (luma > cap)
                 {
-                    const float k = (cap + (luma - cap) * 0.28f) / luma;
+                    const float k = cap / luma;
                     cr *= k; cg *= k; cb *= k;
                 }
             }
@@ -240,6 +249,12 @@ Image render (Rectangle<float> panelSize, float cornerRadius, const Style& st, f
                         cr *= 1.0f - a; cg *= 1.0f - a; cb *= 1.0f - a;
                     }
                 }
+            }
+
+            // Rev3.3.3: floor the body (including the bevel) so Retina/P3 cannot crush it to #000
+            {
+                const float fl = 42.0f / 255.0f, fg_ = 44.0f / 255.0f, fb_ = 48.0f / 255.0f;   // #2a2c30
+                if (cr < fl) cr = fl; if (cg < fg_) cg = fg_; if (cb < fb_) cb = fb_;
             }
 
             // premultiplied composite of panel over its shadow
@@ -273,7 +288,7 @@ void clearCache() { cache().clear(); }
 
 void paintPanel (Graphics& g, Rectangle<float> panel, float cornerRadius, const Style& st)
 {
-    const float physical = jmax (0.25f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const float physical = effectivePaintScale (g);
     const int scale8 = jmax (2, roundToInt (physical * 8.0f));                  // quantised to 1/8: resizing doesn't thrash
     const float scale = (float) scale8 / 8.0f;
     auto q = [] (float v) { return roundToInt (v * 8.0f); };

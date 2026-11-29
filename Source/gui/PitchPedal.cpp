@@ -40,7 +40,7 @@ void ModeButton::paint (Graphics& g)
     // recessed black cap with a chrome rim
     g.setColour (Colours::black.withAlpha (0.45f));
     g.fillRoundedRectangle (b.translated (0.0f, 1.0f), 3.5f);
-    ColourGradient cap (Colour (on ? 0xff2a2a2a : 0xff1a1a1a), 0, b.getY(), Colour (0xff070707), 0, b.getBottom(), false);
+    ColourGradient cap (Colour (on ? 0xff2a2a2a : 0xff1a1a1a), 0, b.getY(), Colour (0xff2a2c30), 0, b.getBottom(), false);
     g.setGradientFill (cap);
     g.fillRoundedRectangle (b, 3.5f);
     g.setColour (colours::chromeMid.withAlpha (0.55f));

@@ -8,7 +8,10 @@
 #include "gui/AmpHead.h"
 #include "gui/MetalBadge.h"
 #include "gui/BrushedMetal.h"
+#include "gui/HexMesh.h"
 #include <cstdio>
+#include <algorithm>
+#include <vector>
 
 namespace
 {
@@ -480,8 +483,8 @@ int editorValidation()
         const auto m1 = meanLum (bm::render (size, 8.0f, bm::charcoal (303), 1.0f)), m2 = meanLum (a), m3 = meanLum (bm::render (size, 8.0f, bm::charcoal (303), 3.0f));
         std::printf ("  mean luminance of the panel body: 1x %.3f  2x %.3f  3x %.3f\n", m1, m2, m3);
         check ("brushed metal: same brightness at 1x, 2x and 3x (crisper, not different)", std::abs (m1 - m2) < 0.012f && std::abs (m3 - m2) < 0.012f);
-        check ("brushed metal: charcoal, never pure black, and clearly lighter than the 0x0b0b0b background",
-               m2 > 0.14f && m2 < 0.34f && m2 > lum (juce::Colour (0xff0b0b0b)) + 0.10f);
+        check ("brushed metal: charcoal mid-range, never pure black, still darker than mid-grey",
+               m2 > 0.22f && m2 < 0.42f && m2 > lum (juce::Colour (0xff0b0b0b)) + 0.10f);
         // anisotropic: neighbouring pixels along a row match far better than down a column
         double dRow = 0.0, dCol = 0.0; int n = 0;
         for (int y = a.getHeight() / 3; y < a.getHeight() * 2 / 3; ++y)
@@ -494,7 +497,7 @@ int editorValidation()
         std::printf ("  neighbour difference along the grain %.5f, across it %.5f\n", dRow / n, dCol / n);
         check ("brushed metal: grain is horizontal (less variation along a row than across rows)", dRow * 2.0 < dCol);
         // Rev3.3.2: across-row variation was ~0.020 in 3.3.1; it should be clearly stronger now
-        check ("brushed metal: grain contrast is clearly stronger than Rev3.3.1", dCol / n > 0.028);
+        check ("brushed metal: grain contrast is clearly stronger than Rev3.3.1", dCol / n > 0.032);
         // bevel: lighter at the top edge, darker at the bottom edge than the body just inside
         const int pad2 = juce::roundToInt (bm::shadowPad * 2.0f), cx = a.getWidth() / 2;
         const float topEdge = lum (a.getPixelAt (cx, pad2 + 1)), topIn = lum (a.getPixelAt (cx, pad2 + 12));
@@ -538,8 +541,8 @@ int editorValidation()
             for (int y = 300; y < 312; y += 2)
                 brightest = juce::jmax (brightest, rel (head.getPixelAt (x * 2, y * 2)));
         worst = (rel (jb::gui::colours::creme) + 0.05f) / (brightest + 0.05f);
-        std::printf ("  cream label vs the brightest panel pixel: %.1f : 1\n", worst);
-        check ("brushed metal: cream label contrast against the brightest panel grain stays above 4.5:1 (WCAG AA)", worst > 4.5f);
+        std::printf ("  cream label vs the brightest panel pixel: %.2f : 1\n", worst);
+        check ("brushed metal: cream label contrast against the brightest panel grain stays at or above 4.5:1 (WCAG AA)", worst >= 4.5f);
 
         // Rev3.3.2: the 5150-inspired panel uses the same finish (seed 77) and must be
         // as textured as the Rectifier (seed 33), not flatter, with the same contrast floor.
@@ -581,9 +584,129 @@ int editorValidation()
             }
         mean5150 /= (float) juce::jmax (1, n5150);
         const float contrast5150 = (rel (jb::gui::colours::creme) + 0.05f) / (bright5150 + 0.05f);
-        std::printf ("  5150 painted panel mean %.3f, cream contrast %.1f : 1\n", mean5150, contrast5150);
+        std::printf ("  5150 painted panel mean %.3f, cream contrast %.2f : 1\n", mean5150, contrast5150);
         check ("brushed metal: the 5150 control panel paints the same charcoal finish", mean5150 > 0.16f);
-        check ("brushed metal: cream label contrast on the 5150 panel stays above 4.5:1 (WCAG AA)", contrast5150 > 4.5f);
+        check ("brushed metal: cream label contrast on the 5150 panel stays at or above 4.5:1 (WCAG AA)", contrast5150 >= 4.5f);
+
+        // Rev3.3.3: body pixels stay at or above #2a2c30 so Retina/P3 cannot crush them
+        const float floorL = lum (juce::Colour (0xff2a2c30));
+        float minBody = 1.0f;
+        const auto bodyImg = bm::render (size, 8.0f, bm::charcoal (303), 2.0f);
+        const auto padB = (int) (bm::shadowPad * (float) bodyImg.getWidth() / (size.getWidth() + 2.0f * bm::shadowPad));
+        for (int y = padB + 16; y < bodyImg.getHeight() - padB - 16; ++y)
+            for (int x = padB + 16; x < bodyImg.getWidth() - padB - 16; x += 2)
+                minBody = juce::jmin (minBody, lum (bodyImg.getPixelAt (x, y)));
+        std::printf ("  darkest body pixel luma %.3f (floor #2a2c30 = %.3f)\n", minBody, floorL);
+        check ("brushed metal: no body pixel is darker than #2a2c30", minBody + 0.002f >= floorL);
+    }
+
+    // Rev3.3.3: hexagonal perforated mesh on the 5150 grille; Rectifier stays basketweave
+    {
+        namespace hx = jb::gui::hexmesh;
+        const juce::Rectangle<float> sz (0.0f, 0.0f, 240.0f, 160.0f);
+        const auto a = hx::render (sz, 2.0f), b = hx::render (sz, 2.0f);
+        bool same = a.getWidth() == b.getWidth() && a.getHeight() == b.getHeight();
+        for (int y = 0; same && y < a.getHeight(); ++y)
+            for (int x = 0; same && x < a.getWidth(); ++x)
+                same = a.getPixelAt (x, y) == b.getPixelAt (x, y);
+        check ("hex mesh: same seed renders pixel-identical images", same);
+
+        // Hole width along a row of centres, in design units, should be ~8-10
+        const float scale = 2.0f;
+        // walk several scanlines near the first few rows and find typical dark runs
+        auto luma = [] (juce::Colour c) { return 0.299f * c.getFloatRed() + 0.587f * c.getFloatGreen() + 0.114f * c.getFloatBlue(); };
+        const float holeL = luma (juce::Colour (0xff2a2c30));   // cavities are darker than the floor
+        std::vector<float> runs;
+        for (int row = 2; row <= 6; ++row)
+        {
+            const int y = juce::roundToInt (((float) row * (hx::holeSize + hx::webWidth) * 0.8660254f) * scale);
+            if (y < 0 || y >= a.getHeight()) continue;
+            int run = 0;
+            for (int x = 0; x < a.getWidth(); ++x)
+            {
+                const bool hole = luma (a.getPixelAt (x, y)) < holeL;
+                if (hole) ++run;
+                else if (run > 0)
+                {
+                    runs.push_back ((float) run / scale);
+                    run = 0;
+                }
+            }
+        }
+        float med = 0.0f;
+        if (! runs.empty())
+        {
+            std::sort (runs.begin(), runs.end());
+            med = runs[runs.size() / 2];
+        }
+        std::printf ("  hex hole flat width (median of %d runs) %.2f design units\n", (int) runs.size(), med);
+        check ("hex mesh: holes are about 8-10 design units across (tight honeycomb)",
+               med >= 7.5f && med <= 10.5f && runs.size() >= 8);
+
+        // Webbing is clearly lighter than the cavity
+        double holeSum = 0, webSum = 0; int hn = 0, wn = 0;
+        for (int y = a.getHeight() / 4; y < a.getHeight() * 3 / 4; y += 2)
+            for (int x = a.getWidth() / 4; x < a.getWidth() * 3 / 4; x += 2)
+            {
+                const float L = luma (a.getPixelAt (x, y));
+                if (L < holeL) { holeSum += L; ++hn; }
+                else           { webSum  += L; ++wn; }
+            }
+        const float holeMean = (float) (holeSum / juce::jmax (1, hn)), webMean = (float) (webSum / juce::jmax (1, wn));
+        std::printf ("  hex cavity mean %.3f, webbing mean %.3f (n hole %d web %d)\n", holeMean, webMean, hn, wn);
+        check ("hex mesh: dark cavities behind the holes, lighter metal webbing",
+               hn > 50 && wn > 50 && webMean > holeMean + 0.08f);
+
+        // 1x and 2x have similar average brightness (pattern is a function of design position)
+        auto meanLum = [&] (const juce::Image& im)
+        {
+            double sum = 0.0; int n = 0;
+            for (int y = im.getHeight() / 6; y < im.getHeight() * 5 / 6; y += 2)
+                for (int x = im.getWidth() / 6; x < im.getWidth() * 5 / 6; x += 2)
+                { sum += luma (im.getPixelAt (x, y)); ++n; }
+            return (float) (sum / juce::jmax (1, n));
+        };
+        const auto m1 = meanLum (hx::render (sz, 1.0f)), m2 = meanLum (a), m3 = meanLum (hx::render (sz, 3.0f));
+        std::printf ("  hex mesh mean luminance: 1x %.3f  2x %.3f  3x %.3f\n", m1, m2, m3);
+        check ("hex mesh: same brightness at 1x, 2x and 3x (crisper, not different)",
+               std::abs (m1 - m2) < 0.02f && std::abs (m3 - m2) < 0.02f);
+
+        hx::clearCache();
+        {
+            juce::Image img (juce::Image::ARGB, 400, 300, true);
+            juce::Graphics g (img);
+            hx::paint (g, sz.withPosition (10.0f, 8.0f));
+            hx::paint (g, sz.withPosition (20.0f, 8.0f));
+            check ("hex mesh: repaints at another position reuse the cached image", hx::getCacheSize() == 1);
+        }
+
+        // The 5150 faceplate actually paints the mesh; the Rectifier stays warm basketweave
+        auto grilleMean = [&] (bool lead) -> float
+        {
+            setParam (p, "preamp_model", lead ? 1.0f : 0.0f);
+            ed->getHead().syncModelNow();
+            const auto snap = ed->getHead().createComponentSnapshot (ed->getHead().getLocalBounds(), true, 2.0f);
+            // a patch on the grille, well away from the badge (centred ~550, 144)
+            double sum = 0.0; int n = 0;
+            for (int y = 70; y < 110; y += 2)
+                for (int x = 100; x < 180; x += 2)
+                { sum += luma (snap.getPixelAt (x * 2, y * 2)); ++n; }
+            return (float) (sum / juce::jmax (1, n));
+        };
+        const float rectL = grilleMean (false), leadL = grilleMean (true);
+        std::printf ("  grille patch mean: Rectifier %.3f, 5150 %.3f\n", rectL, leadL);
+        check ("5150 grille is the dark hex mesh, not the Rectifier's blonde basketweave",
+               rectL > 0.35f && leadL < 0.28f);
+
+        // Badge still sits on top of the 5150 mesh (steel lettering is bright)
+        setParam (p, "preamp_model", 1.0f);
+        ed->getHead().syncModelNow();
+        const auto badge = ed->getHead().createComponentSnapshot (jb::gui::AmpHead::badgeBounds().toNearestInt(), true, 3.0f);
+        int bright = 0;
+        for (int y = 0; y < badge.getHeight(); y += 3)
+            for (int x = 0; x < badge.getWidth(); x += 3)
+                if (luma (badge.getPixelAt (x, y)) > 0.45f) ++bright;
+        check ("5150 grille keeps the jagged metal badge on top of the mesh", bright > 400);
     }
     return failures;
 }

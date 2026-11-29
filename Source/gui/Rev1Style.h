@@ -12,8 +12,10 @@ namespace colours
     inline const juce::Colour creme       { 0xfff2e8cc };
     inline const juce::Colour cremeDim    { 0xffc9bd9a };
     inline const juce::Colour ink         { 0xff141414 };
-    inline const juce::Colour panelBlack  { 0xff0f0f0f };
-    inline const juce::Colour tolex       { 0xff151515 };
+    inline const juce::Colour panelBlack  { 0xff2a2c30 };   ///< Rev3.3.3 floor: not below this on surfaces
+    inline const juce::Colour tolex       { 0xff222428 };   ///< lifted vinyl so Retina does not crush it
+    inline const juce::Colour recess      { 0xff1c1e22 };   ///< intentional holes (IR slots, hex cavities, tuner glass)
+    inline const juce::Colour voidBg      { 0xff1a1c20 };   ///< editor background, lifted off #000
     inline const juce::Colour chromeHi    { 0xfff7f7f4 };
     inline const juce::Colour chromeMid   { 0xffb9b9b4 };
     inline const juce::Colour chromeLo    { 0xff55554f };
@@ -32,7 +34,7 @@ namespace colours
     inline const juce::Colour wood        { 0xff5c3518 };
     inline const juce::Colour woodHi      { 0xff8c5a30 };
     inline const juce::Colour woodLo      { 0xff2e190a };
-    inline const juce::Colour felt        { 0xff141414 };
+    inline const juce::Colour felt        { 0xff1e2024 };   ///< pedalboard felt, lifted off #141414
 }
 
 /** Sans-serif UI font (bold optional). */

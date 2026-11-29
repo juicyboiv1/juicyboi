@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(JUICYBOI VERSION 3.3.2 LANGUAGES C CXX)
+project(JUICYBOI VERSION 3.3.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,6 +117,7 @@ target_sources(juicyboi
         Source/gui/TunerPedal.cpp
         Source/gui/MetalBadge.cpp
         Source/gui/BrushedMetal.cpp
+        Source/gui/HexMesh.cpp
         Source/gui/PitchPedal.cpp
         Source/dsp/Od808Stage.cpp
         Source/dsp/Sd1Stage.cpp
