@@ -204,3 +204,11 @@ session with Boost on.
   horizontal grain, top-lit bevel, soft shadow, bounded image cache, and cream-label
   contrast on the real amp panel. Audio tests are unchanged; the bypass renders still match.
 - `juicyboi_screenshots` writes `rev3.3.1-closeup-*.png`.
+
+## Rev3.3.2
+
+- **`EditorTest`** ("brushed metal"): same checks as 3.3.1, plus stronger grain contrast
+  than 3.3.1, a wide luminance range on both amp-panel seeds (33 and 77), the 5150 finish
+  matching the Rectifier (similar mean and std), and cream-label contrast above 4.5 : 1
+  (WCAG AA) on both painted faceplates.
+- `juicyboi_screenshots` writes `rev3.3.2-*.png` (full UI and close-ups for both amps).

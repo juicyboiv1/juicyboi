@@ -260,7 +260,31 @@ int main (int argc, char** argv)
         drawer.syncAmpNow();
         shootPart (ed.getHead(), panelLeft, "rev3.3.1-closeup-5150-panel-left", 5.0f);
         shootPart (ed.getHead(), panelRight, "rev3.3.1-closeup-5150-panel-right", 5.0f);
+        // Rev3.3.2: same views under the new names (stronger grain, both amps)
+        shootPart (ed.getHead(), panelLeft, "rev3.3.2-closeup-5150-panel-left", 5.0f);
+        shootPart (ed.getHead(), panelRight, "rev3.3.2-closeup-5150-panel-right", 5.0f);
         set (p, "preamp_model", 0.0f);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+        shootPart (ed.getHead(), panelLeft, "rev3.3.2-closeup-rectifier-panel-left", 5.0f);
+        shootPart (ed.getHead(), panelRight, "rev3.3.2-closeup-rectifier-panel-right", 5.0f);
+        shootPart (drawer, drawer.getGatePedal().getBounds().expanded (6), "rev3.3.2-closeup-gate", 4.0f);
+        shootPart (drawer, drawer.getCabPedal().getBounds().expanded (8), "rev3.3.2-closeup-cab", 4.0f);
+        shootPart (drawer, tunerRect, "rev3.3.2-closeup-tuner", 4.0f);
+        shootPart (drawer, juce::Rectangle<int> (drawer.getGatePedal().getX() + 8, drawer.getGatePedal().getY() + 6, 96, 40),
+                   "rev3.3.2-closeup-texture-gate-top", 10.0f);
+        shoot (ed, "rev3.3.2-editor-rectifier-drawer-open");
+        set (p, "preamp_model", 1.0f);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+        shoot (ed, "rev3.3.2-editor-5150-drawer-open");
+        ed.setDrawerOpen (false);
+        ed.getHead().syncModelNow();
+        shoot (ed, "rev3.3.2-editor-5150-closed");
+        set (p, "preamp_model", 0.0f);
+        ed.getHead().syncModelNow();
+        shoot (ed, "rev3.3.2-editor-rectifier-closed");
+        ed.setDrawerOpen (true);
         ed.getHead().syncModelNow();
         drawer.syncAmpNow();
     }

@@ -4,15 +4,15 @@
 
 namespace jb::gui::brushed
 {
-/** Rev3.3.1 brushed black-metal finish for every black panel / enclosure (amp control
+/** Rev3.3.2 brushed black-metal finish for every black panel / enclosure (amp control
     panels, TUNE, GATE, CAB). Drawn from a cached juce::Image per size and physical
     scale: the grain is a pure function of (style.seed, design-space position), so it is
     identical on every repaint, every machine and every UI scale (sharper at 2x, never
     different). See docs/brushed-metal.md. */
 struct Style
 {
-    juce::Colour top    { 0xff3b3e43 };   ///< charcoal at the top edge (never pure black)
-    juce::Colour bottom { 0xff222428 };   ///< charcoal at the bottom edge
+    juce::Colour top    { 0xff373a3f };   ///< charcoal at the top edge (never pure black)
+    juce::Colour bottom { 0xff1e2024 };   ///< charcoal at the bottom edge
     unsigned seed       = 1;              ///< fixes the grain; one per surface so panels differ
     float grain         = 1.0f;           ///< 0 = smooth .. 1 = default brushing strength
     float sheen         = 1.0f;           ///< soft horizontal anisotropic light band

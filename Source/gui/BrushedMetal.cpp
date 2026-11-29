@@ -37,18 +37,82 @@ namespace
         return 2.0f * (a + (b - a) * t) - 1.0f;
     }
 
-    // Grain luminance offset (about -1..1) at a design-space point. Rows are 0.5 design
-    // units tall (1 px at 2x); each row has its own brightness, plus a slow streak
-    // along x so the strokes read as drawn lines, not TV noise.
+    // Grain luminance offset (about -1.5..1) at a design-space point. Rev3.3.2: a mix of
+    // fine rows and coarser bands, long dark scratches, and a little micro-noise. Rows are
+    // 0.5 design units tall (1 px at 2x). Everything is a pure function of (seed, x, y).
+    float scratchAt (float x, float y, uint32 seed)
+    {
+        float acc = 0.0f;
+        // Thin, occasional strokes (~2 du groups, ~6.5 % of them)
+        {
+            const uint32 pack = (uint32) (int) std::floor (y * 0.5f + 2048.0f);
+            if (h01 (seed, pack, 21) > 0.935f)
+            {
+                const float y0 = (std::floor (y * 0.5f) + 0.5f) * 2.0f
+                                 + (h01 (seed, pack, 27) - 0.5f) * 0.7f;
+                const float thick = 0.40f + 0.55f * h01 (seed, pack, 26);
+                const float dy = y - y0;
+                const float across = std::exp (-(dy * dy) / (0.28f * thick * thick));
+                const float origin = h01 (seed, pack, 22) * 280.0f;
+                const float length = 90.0f + 260.0f * h01 (seed, pack, 23);
+                const float period = 420.0f + 80.0f * h01 (seed, pack, 28);
+                float xx = x - origin;
+                xx -= period * std::floor (xx / period);
+                if (xx >= 0.0f && xx < length)
+                {
+                    const float env = std::sin (xx / length * 3.14159265f);
+                    const float depth = 0.65f + 0.40f * h01 (seed, pack, 24);
+                    const float sign = h01 (seed, pack, 25) > 0.82f ? 0.45f : -1.15f;
+                    acc += sign * depth * env * env * across;
+                }
+            }
+        }
+        // Rarer, longer, deeper gouges (~6 du groups, always darker)
+        {
+            const uint32 pack = (uint32) (int) std::floor (y / 6.0f + 1024.0f);
+            if (h01 (seed, pack, 31) > 0.88f)
+            {
+                const float y0 = (std::floor (y / 6.0f) + 0.5f) * 6.0f;
+                const float thick = 0.70f + 0.55f * h01 (seed, pack, 36);
+                const float dy = y - y0;
+                const float across = std::exp (-(dy * dy) / (0.36f * thick * thick));
+                const float origin = h01 (seed, pack, 32) * 200.0f;
+                const float length = 180.0f + 320.0f * h01 (seed, pack, 33);
+                const float period = 700.0f;
+                float xx = x - origin;
+                xx -= period * std::floor (xx / period);
+                if (xx >= 0.0f && xx < length)
+                {
+                    const float env = std::sin (xx / length * 3.14159265f);
+                    const float depth = 0.85f + 0.40f * h01 (seed, pack, 34);
+                    acc += -1.20f * depth * env * env * across;
+                }
+            }
+        }
+        return acc;
+    }
+
     float grainAt (float x, float y, uint32 seed)
     {
         const float rowF = y * 2.0f;
         const auto  row  = (uint32) (int) std::floor (rowF);
-        const float fine   = 2.0f * h01 (seed, row, 11) - 1.0f;
-        const float streak = vnoise (x * (1.0f / 34.0f) + 19.0f * h01 (seed, row, 12), seed, row * 7U + 3U);
-        const float coarse = vnoise (y * (1.0f / 2.6f), seed, 99);          // wider banding
-        const float long_  = vnoise (x * (1.0f / 160.0f) + 5.0f * h01 (seed, row >> 3, 13), seed ^ 0x5bd1e995U, row >> 2);
-        return 0.50f * fine + 0.30f * fine * streak + 0.20f * coarse + 0.20f * long_;
+        const float fine     = 2.0f * h01 (seed, row, 11) - 1.0f;
+        const float streak   = vnoise (x * (1.0f / 22.0f) + 19.0f * h01 (seed, row, 12), seed, row * 7U + 3U);
+        const float streakMd = vnoise (x * (1.0f / 70.0f) + 11.0f * h01 (seed, row >> 1, 14), seed, (row >> 1) * 11U + 5U);
+        const float mid      = vnoise (y * (1.0f / 1.6f), seed, 87);          // ~1.6 du bands
+        const float coarse   = vnoise (y * (1.0f / 4.5f), seed, 99);          // wider brushing
+        const float long_    = vnoise (x * (1.0f / 160.0f) + 5.0f * h01 (seed, row >> 3, 13), seed ^ 0x5bd1e995U, row >> 2);
+        const auto  mx = (uint32) (int) std::floor (x * 4.0f + 4096.0f);
+        const auto  my = (uint32) (int) std::floor (y * 4.0f + 4096.0f);
+        const float micro    = 2.0f * h01 (seed, mx, my ^ 0x9e3779b9U) - 1.0f;
+        const float scratch  = scratchAt (x, y, seed);
+        return 0.42f * fine
+             + 0.28f * fine * streak
+             + 0.22f * mid * (0.55f + 0.45f * streakMd)
+             + 0.24f * coarse
+             + 0.18f * long_
+             + 0.70f * scratch
+             + 0.10f * micro;
     }
 
     inline float sdRoundRect (Point<float> p, Point<float> half, float r, Point<float>& n)
@@ -125,19 +189,31 @@ Image render (Rectangle<float> panelSize, float cornerRadius, const Style& st, f
             for (int s = 0; s < sub; ++s)
                 gsum += grainAt (dx + half.x, (dy + half.y) + ((float) s + 0.5f - (float) sub * 0.5f) / (sy * (float) sub) , st.seed);
             const float gr = gsum / (float) sub;
-            const float gk = 0.055f * st.grain;
+            const float gk = 0.092f * st.grain;                               // Rev3.3.2: stronger visible grain
             cr += gr * gk; cg += gr * gk; cb += gr * gk * 1.04f;
 
-            // --- anisotropic sheen: soft horizontal bands that the grain modulates
+            // --- anisotropic sheen: slightly stronger, three soft horizontal bands
             {
-                const float b1 = std::exp (-std::pow ((t - 0.20f) / 0.12f, 2.0f));
-                const float b2 = std::exp (-std::pow ((t - 0.80f) / 0.09f, 2.0f));
+                const float b1 = std::exp (-std::pow ((t - 0.18f) / 0.10f, 2.0f));
+                const float b2 = std::exp (-std::pow ((t - 0.48f) / 0.08f, 2.0f));
+                const float b3 = std::exp (-std::pow ((t - 0.82f) / 0.08f, 2.0f));
                 const float xl = (dx + half.x) / jmax (1.0f, w);
                 const float along = 0.62f + 0.38f * std::sin (xl * 3.14159265f)                // brighter toward the middle
                                     + 0.10f * vnoise (xl * 5.0f, st.seed ^ 0x77U, 5);
-                const float mod = 0.78f + 0.22f * gr;                                          // grain catches the light
-                const float s = st.sheen * (0.105f * b1 + 0.040f * b2) * along * mod;
+                const float mod = 0.70f + 0.30f * gr;                                          // grain catches the light
+                const float s = st.sheen * (0.145f * b1 + 0.055f * b2 + 0.070f * b3) * along * mod;
                 cr += (1.0f - cr) * s * 1.0f; cg += (1.0f - cg) * s * 1.0f; cb += (1.0f - cb) * s * 1.02f;
+            }
+
+            // keep body highlights in charcoal so cream labels stay at WCAG AA
+            {
+                const float luma = 0.299f * cr + 0.587f * cg + 0.114f * cb;
+                const float cap = 0.355f;
+                if (luma > cap)
+                {
+                    const float k = (cap + (luma - cap) * 0.28f) / luma;
+                    cr *= k; cg *= k; cb *= k;
+                }
             }
 
             // --- bevel: hairline dark outline, then light on top/left, shade on bottom/right

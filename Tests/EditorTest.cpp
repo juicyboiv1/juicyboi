@@ -448,7 +448,7 @@ int editorValidation()
                && drawer.getPitchMode (1, 0).getComponentID() == "m5150_pitch_whammy");
     }
 
-    // Rev3.3.1: brushed black-metal panels
+    // Rev3.3.1 / Rev3.3.2: brushed black-metal panels (3.3.2 is more textured)
     {
         namespace bm = jb::gui::brushed;
         auto lum = [] (juce::Colour c) { return 0.299f * c.getFloatRed() + 0.587f * c.getFloatGreen() + 0.114f * c.getFloatBlue(); };
@@ -493,6 +493,8 @@ int editorValidation()
             }
         std::printf ("  neighbour difference along the grain %.5f, across it %.5f\n", dRow / n, dCol / n);
         check ("brushed metal: grain is horizontal (less variation along a row than across rows)", dRow * 2.0 < dCol);
+        // Rev3.3.2: across-row variation was ~0.020 in 3.3.1; it should be clearly stronger now
+        check ("brushed metal: grain contrast is clearly stronger than Rev3.3.1", dCol / n > 0.028);
         // bevel: lighter at the top edge, darker at the bottom edge than the body just inside
         const int pad2 = juce::roundToInt (bm::shadowPad * 2.0f), cx = a.getWidth() / 2;
         const float topEdge = lum (a.getPixelAt (cx, pad2 + 1)), topIn = lum (a.getPixelAt (cx, pad2 + 12));
@@ -538,6 +540,50 @@ int editorValidation()
         worst = (rel (jb::gui::colours::creme) + 0.05f) / (brightest + 0.05f);
         std::printf ("  cream label vs the brightest panel pixel: %.1f : 1\n", worst);
         check ("brushed metal: cream label contrast against the brightest panel grain stays above 4.5:1 (WCAG AA)", worst > 4.5f);
+
+        // Rev3.3.2: the 5150-inspired panel uses the same finish (seed 77) and must be
+        // as textured as the Rectifier (seed 33), not flatter, with the same contrast floor.
+        struct PanelStats { float mean, std, mn, mx; };
+        auto statsOf = [&] (unsigned seed) -> PanelStats
+        {
+            const juce::Rectangle<float> amp (0.0f, 0.0f, 1032.0f, 120.0f);
+            const auto im = bm::render (amp, 5.0f, bm::charcoal (seed), 2.0f);
+            const auto pad = (int) (bm::shadowPad * (float) im.getWidth() / (1032.0f + 2.0f * bm::shadowPad));
+            double sum = 0.0, sum2 = 0.0; int k = 0; float mn = 1.0f, mx = 0.0f;
+            for (int y = pad + 20; y < im.getHeight() - pad - 20; ++y)
+                for (int x = pad + 40; x < im.getWidth() - pad - 40; x += 2)
+                {
+                    const float L = lum (im.getPixelAt (x, y));
+                    sum += L; sum2 += (double) L * L; mn = juce::jmin (mn, L); mx = juce::jmax (mx, L); ++k;
+                }
+            const float mean = (float) (sum / juce::jmax (1, k));
+            const float var = (float) (sum2 / juce::jmax (1, k)) - mean * mean;
+            return { mean, std::sqrt (juce::jmax (0.0f, var)), mn, mx };
+        };
+        const auto rec = statsOf (33), lead = statsOf (77);
+        std::printf ("  Rectifier seed 33: mean %.3f  std %.3f  range %.3f..%.3f\n", rec.mean, rec.std, rec.mn, rec.mx);
+        std::printf ("  5150 seed 77:      mean %.3f  std %.3f  range %.3f..%.3f\n", lead.mean, lead.std, lead.mn, lead.mx);
+        check ("brushed metal: both amp panels have a wide grain range (coarse streaks + scratches)",
+               (rec.mx - rec.mn) > 0.10f && (lead.mx - lead.mn) > 0.10f && rec.std > 0.025f && lead.std > 0.025f);
+        check ("brushed metal: the 5150 panel is as textured as the Rectifier (same finish, similar contrast)",
+               std::abs (rec.std - lead.std) / juce::jmax (rec.std, lead.std) < 0.25f && std::abs (rec.mean - lead.mean) < 0.03f);
+
+        setParam (p, "preamp_model", 1.0f);
+        ed->getHead().syncModelNow();
+        const auto head5150 = ed->getHead().createComponentSnapshot (ed->getHead().getLocalBounds(), true, 2.0f);
+        float bright5150 = 0.0f, mean5150 = 0.0f; int n5150 = 0;
+        for (int x = 760; x < 774; x += 2)
+            for (int y = 300; y < 312; y += 2)
+            {
+                const auto c = head5150.getPixelAt (x * 2, y * 2);
+                bright5150 = juce::jmax (bright5150, rel (c));
+                mean5150 += lum (c); ++n5150;
+            }
+        mean5150 /= (float) juce::jmax (1, n5150);
+        const float contrast5150 = (rel (jb::gui::colours::creme) + 0.05f) / (bright5150 + 0.05f);
+        std::printf ("  5150 painted panel mean %.3f, cream contrast %.1f : 1\n", mean5150, contrast5150);
+        check ("brushed metal: the 5150 control panel paints the same charcoal finish", mean5150 > 0.16f);
+        check ("brushed metal: cream label contrast on the 5150 panel stays above 4.5:1 (WCAG AA)", contrast5150 > 4.5f);
     }
     return failures;
 }
