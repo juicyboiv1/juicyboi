@@ -255,3 +255,17 @@ session with Boost on.
 - `juicyboi_tonerender <dir>` + `tools/tone/metrics.py` give the A/B tables in
   docs/tone-tight.md.
 
+## Rev3.4.1
+
+- 5150 `zOpen` goes from 86 to 47 ohm on purpose (docs/tone-fuzz.md). **`lead-rev3.4.1.f32`**
+  and **`rev3.4.1-bypass.f32`** were captured ONCE from the Rev3.4.1 build with
+  `JB_CAPTURE_REV341=1`. Do not regenerate them from later code.
+  - The 5150 configurations must null against `lead-rev3.4.1.f32` and stay within 1.5 dB
+    of Rev3.4 and of Rev3.2.
+  - The Rectifier configurations must null against Rev3.4 and Rev3.2.
+  - PITCH off: the 5150 scenarios match `rev3.4.1-bypass.f32`. The Rectifier ones match
+    v3.2.2, and the v3.2.2 and Rev3.4 Rectifier renders must be byte-identical.
+- `Amp5150Test`: the Resonance-0 bump must be between +0.5 and +9 dB (it is +7.8 dB).
+- `juicyboi_fullrender <dir> <sr> <block> <cab> [stateDir|-] [inCh] [varBlock]` runs the
+  full default chain at any rate, block size or input layout. It also saves and restores
+  state across builds, and builds against Rev2.4+ trees.

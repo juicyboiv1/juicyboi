@@ -1,5 +1,9 @@
 # Tight, hard-hitting 5150 (Rev3.4)
 
+> **Rev3.4.1:** `zOpen` is now 47 ohm instead of 86 ohm. At 86 ohm the +10 dB 4x12
+> bump buried the bite ("neck pickup"). See docs/tone-fuzz.md. The other two Rev3.4
+> changes stay.
+
 Cory's brief: get the 5150 back to the aggressive, tight high-gain tone, **without losing
 low end**. Tightness has to come from speed and control: faster attack and recovery on
 palm mutes, less bias-shift blocking, smear and sag bloom, and punchier notes. It must
