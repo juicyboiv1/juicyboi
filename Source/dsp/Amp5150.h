@@ -343,7 +343,15 @@ struct Voicing5150
     // class A1) and Raa ~ 1.9 k: 47 ohm (both sides) .. 95 ohm (one side, class B) at
     // the 4 ohm tap, 95 .. 190 ohm at 8 ohm. The tube amp's 4x12 bump comes back
     // AFTER the distortion: chug weight (60-150 Hz) without pre-clip flub.
-    double zOpen = 86.0;         // open-loop output impedance at the speaker tap, ohms
+    // Rev3.4.1: 86 -> 47 ohm (docs/tone-fuzz.md). 47 ohm is the class-A1 value with
+    // BOTH push-pull halves conducting (rp/2 per side, 22.5 k plate-to-plate over
+    // Raa 1.9 k : 4 ohm), which is the region the speaker-resonance ripple sits in;
+    // 86 ohm was near the one-side class-B end. At 86 ohm the Resonance-0 4x12 bump
+    // was +10.2 dB at 100 Hz (closed loop 28.7 ohm, damping factor 0.22): the riff
+    // centroid fell 363 -> 269 Hz and the 1.5-4 kHz bite sat 1.6 dB lower re total
+    // than Rev3.3.3 ("neck pickup"). 47 ohm: +8.0 dB bump, bite back at Rev3.3.3,
+    // 60-150 Hz still +0.4 .. +1.0 dB above Rev3.3.3, sub-45 Hz still -6 dB.
+    double zOpen = 47.0;         // open-loop output impedance at the speaker tap, ohms
 };
 
 inline const Voicing5150& defaultVoicing5150() noexcept

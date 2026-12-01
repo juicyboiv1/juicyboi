@@ -272,6 +272,17 @@ int resonanceValidation()
             juce::FileOutputStream os (fx34);
             for (auto v : all) os.writeFloat (v);
         }
+        // Rev3.4.1: zOpen 86 -> 47 ohm (docs/tone-fuzz.md), so the 5150 configurations
+        // null against lead-rev3.4.1.f32 (captured ONCE from the Rev3.4.1 build) and stay
+        // within 1.5 dB of Rev3.4 and Rev3.2; the Rectifier ones keep every earlier null.
+        const juce::File fx341 (juce::String (JUICYBOI_TEST_DIR) + "/lead-rev3.4.1.f32");
+        if (std::getenv ("JB_CAPTURE_REV341") != nullptr && ! fx341.existsAsFile())
+        {
+            juce::FileOutputStream os (fx341);
+            for (auto v : all) os.writeFloat (v);
+        }
+        auto r341 = open ("lead-rev3.4.1.f32");
+        const bool rev341Ok = r341 != nullptr && r341->getTotalLength() == (juce::int64) (all.size() * sizeof (float));
         auto r34 = open ("lead-rev3.4.f32");
         const bool rev34Ok = r34 != nullptr && r34->getTotalLength() == (juce::int64) (all.size() * sizeof (float));
         auto r32 = open ("lead-rev3.2.f32");
@@ -284,7 +295,7 @@ int resonanceValidation()
         bool levelOk = r23 != nullptr && r24 != nullptr && r23->getTotalLength() == bytes && r24->getTotalLength() == bytes;
         for (int c = 0; nullOk && levelOk && c < leadfixture::numConfigs; ++c)
         {
-            float e3 = 0.0f, e31 = 0.0f, e32 = 0.0f, e34 = 0.0f; bool fin = true; double a = 0, b = 0, a3 = 0, b3 = 0, b31 = 0, b32 = 0;
+            float e3 = 0.0f, e31 = 0.0f, e32 = 0.0f, e34 = 0.0f, e341 = 0.0f; bool fin = true; double a = 0, b = 0, a3 = 0, b3 = 0, b31 = 0, b32 = 0, b34 = 0;
             for (size_t i = 0; i < perConfig; ++i)
             {
                 const auto f = all[(size_t) c * perConfig + i];
@@ -292,7 +303,10 @@ int resonanceValidation()
                 const auto x31 = rev3Ok ? r31->readFloat() : 0.0f;
                 const auto x32 = rev32Ok ? r32->readFloat() : 0.0f;
                 const auto x34 = rev34Ok ? r34->readFloat() : 0.0f;
+                const auto x341 = rev341Ok ? r341->readFloat() : 0.0f;
                 e34 = std::max (e34, std::abs (f - x34));
+                e341 = std::max (e341, std::abs (f - x341));
+                if (i >= perConfig / 2) b34 += (double) x34 * x34;
                 if (i >= perConfig / 2) b32 += (double) x32 * x32;
                 e31 = std::max (e31, std::abs (f - x31));
                 e32 = std::max (e32, std::abs (f - x32));
@@ -307,20 +321,21 @@ int resonanceValidation()
             const auto d3 = 10.0 * std::log10 (a3 / b3);
             const auto d31 = 10.0 * std::log10 (a / b31);
             const auto d32 = 10.0 * std::log10 (a / b32);
+            const auto d34 = 10.0 * std::log10 (a / b34);
             const bool boosted = c == 1 || c == 2 || c == 4;
             const bool eqOn = c == 1 || c == 4;
-            std::printf ("fixture config %d (%s%s%s): null vs Rev3.4 %.9g, vs Rev3.2 %.9g (%+.2f dB), vs Rev3.1 %.9g (%+.2f dB), vs Rev3 %.9g (%+.2f dB), level vs Rev2.4 %+.2f dB\n", c,
+            std::printf ("fixture config %d (%s%s%s): null vs Rev3.4.1 %.9g, vs Rev3.4 %.9g (%+.2f dB), vs Rev3.2 %.9g (%+.2f dB), vs Rev3.1 %.9g (%+.2f dB), vs Rev3 %.9g (%+.2f dB), level vs Rev2.4 %+.2f dB\n", c,
                          c < 3 ? "5150" : (c == 3 ? "Red v2" : "Orange"), boosted ? ", boost" : "", eqOn ? ", EQ" : "",
-                         (double) e34, (double) e32, d32, (double) e31, d31, (double) e3, d3, d);
+                         (double) e341, (double) e34, d34, (double) e32, d32, (double) e31, d31, (double) e3, d3, d);
             if (c < 3)
-                nullOk = nullOk && fin && rev34Ok && e34 < 2.0e-6f && std::abs (d32) < 1.5;
+                nullOk = nullOk && fin && rev341Ok && rev34Ok && e341 < 2.0e-6f && std::abs (d34) < 1.5 && std::abs (d32) < 1.5;
             else
-                nullOk = nullOk && fin && e32 < 2.0e-6f
+                nullOk = nullOk && fin && e32 < 2.0e-6f && e34 < 2.0e-6f
                          && (eqOn ? std::abs (d31) < 2.0 : e31 < 2.0e-6f)
                          && (boosted ? (eqOn || std::abs (d3) < 1.0) : ! (e3 > 0.0f));
             levelOk = levelOk && std::abs (d) < 1.5;
         }
-        check ("5150 configs null vs Rev3.4 (within 1.5 dB of Rev3.2); Rectifier ones null vs Rev3.2/3.1, Boost-off bit-identical to Rev3", nullOk && rev3Ok && rev32Ok && rev34Ok);
+        check ("5150 configs null vs Rev3.4.1 (within 1.5 dB of Rev3.4 and Rev3.2); Rectifier ones null vs Rev3.4/3.2/3.1, Boost-off bit-identical to Rev3", nullOk && rev3Ok && rev32Ok && rev34Ok && rev341Ok);
         check ("every configuration within 1.5 dB of Rev2.4", levelOk);
     }
 

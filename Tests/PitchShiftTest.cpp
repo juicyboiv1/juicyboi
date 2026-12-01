@@ -226,6 +226,9 @@ int pitchShiftValidation()
     //    voicing on purpose (docs/tone-tight.md), so the 5150 scenarios (2, 3) are
     //    compared with rev3.4-bypass.f32 (same renders, captured ONCE from the Rev3.4
     //    build with JB_CAPTURE_REV34=1; the whole file, Rect scenarios included).
+    //    Rev3.4.1 changes the 5150 again (zOpen 86 -> 47 ohm, docs/tone-fuzz.md): the
+    //    5150 scenarios now compare with rev3.4.1-bypass.f32 (JB_CAPTURE_REV341=1), and
+    //    the Rectifier ones must still match BOTH v3.2.2 and Rev3.4.
     if (section (3))
     {
         const auto bytes = sizeof (float) * (size_t) jbtest::bypassSamples * jbtest::bypassConfigs;
@@ -236,13 +239,28 @@ int pitchShiftValidation()
             for (int c = 0; c < jbtest::bypassConfigs; ++c)
                 for (auto v : jbtest::bypassRender (c)) os.writeFloat (v);
         }
-        juce::MemoryBlock ref, ref34;
+        const juce::File f341 (juce::String (JUICYBOI_TEST_DIR) + "/rev3.4.1-bypass.f32");
+        if (std::getenv ("JB_CAPTURE_REV341") != nullptr && ! f341.existsAsFile())
+        {
+            juce::FileOutputStream os (f341);
+            for (int c = 0; c < jbtest::bypassConfigs; ++c)
+                for (auto v : jbtest::bypassRender (c)) os.writeFloat (v);
+        }
+        juce::MemoryBlock ref, ref34, ref341;
         const bool have = juce::File (juce::String (JUICYBOI_TEST_DIR) + "/rev3.2.2-bypass.f32").loadFileAsData (ref) && ref.getSize() == bytes
-                          && f34.loadFileAsData (ref34) && ref34.getSize() == bytes;
+                          && f34.loadFileAsData (ref34) && ref34.getSize() == bytes
+                          && f341.loadFileAsData (ref341) && ref341.getSize() == bytes;
+        // Rectifier: v3.2.2 and Rev3.4 renders are the same file content
+        bool rectSame = have;
+        for (int c = 0; have && c < 2; ++c)
+            rectSame = rectSame && std::memcmp (static_cast<const float*> (ref.getData()) + (size_t) c * jbtest::bypassSamples,
+                                                static_cast<const float*> (ref34.getData()) + (size_t) c * jbtest::bypassSamples,
+                                                sizeof (float) * (size_t) jbtest::bypassSamples) == 0;
+        check ("Rectifier bypass renders: v3.2.2 == Rev3.4 (the Rectifier never changed in Rev3.3-3.4.1)", rectSame);
         bool identDefault = have, identTweaked = have;
         for (int c = 0; have && c < jbtest::bypassConfigs; ++c)
         {
-            const auto* r = static_cast<const float*> ((c < 2 ? ref : ref34).getData()) + (size_t) c * jbtest::bypassSamples;
+            const auto* r = static_cast<const float*> ((c < 2 ? ref : ref341).getData()) + (size_t) c * jbtest::bypassSamples;
             const auto y = jbtest::bypassRender (c);
             // PITCH settings changed but the pedal left off: still untouched
             const auto z = jbtest::bypassRender (c, [] (JuicyboiAudioProcessor& p)
@@ -262,7 +280,7 @@ int pitchShiftValidation()
                 identTweaked = identTweaked && std::memcmp (&z[(size_t) i], &r[i], sizeof (float)) == 0;
             }
         }
-        check ("PITCH off: Red v2, Orange+SD-1+EQ+cab == v3.2.2; 5150 Lead, Rhythm/Preamp Out == Rev3.4", identDefault);
+        check ("PITCH off: Red v2, Orange+SD-1+EQ+cab == v3.2.2; 5150 Lead, Rhythm/Preamp Out == Rev3.4.1", identDefault);
         check ("PITCH off with every PITCH knob / mode changed: still bit-identical", identTweaked);
     }
 
