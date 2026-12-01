@@ -64,6 +64,7 @@ public:
     inline float process (float x, int ch) noexcept { return process (x, drive, ch); }
 
     float getDrive() const noexcept { return drive; }
+    void reset() noexcept { hp.reset(); }
 
 private:
     Settings cfg;

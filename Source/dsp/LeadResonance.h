@@ -93,6 +93,7 @@ public:
     }
 
     double resistance() const noexcept { return currentR; }
+    void reset() noexcept { for (auto& s : state) s.fill (0.0); }
 
 private:
     struct Quad { double c0, c1, c2; };

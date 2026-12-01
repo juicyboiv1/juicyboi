@@ -221,3 +221,21 @@ session with Boost on.
   darker than the webbing, same brightness at 1x/2x/3x, cached, the 5150 faceplate paints
   the mesh (Rectifier stays blonde basketweave) and keeps the jagged metal badge on top.
 - `juicyboi_screenshots` writes `rev3.3.3-*.png` (both amps, hex-mesh close-ups, pedalboard).
+
+## Rev3.3.4
+
+- **`RealtimeTest`** (new, in the smoketest): bit-exact block-size invariance (64, 128, 37 and
+  random 1..512-sample blocks vs 512) for 5150 Lead with Presence/Resonance 7, 5150 + PITCH
+  (-2 st) and Red v2; the 5150 output ceiling (bit-transparent at |x| <= 0.70, monotone,
+  < -0.3 dBFS, slope 1 at the knee; Pre/Post/Presence/Resonance 10 with a hot riff stays
+  below 0 dBFS); inaudible-amp skip (the audible amp is bit-identical with or without the
+  other one running; 5150 -> Rect -> 5150 switches have no step beyond the both-warm build);
+  adaptive oversampling (4x/2x/1x at 48/96/192 kHz, latency reported, levels within 1 dB).
+- **`juicyboi_clickprobe`** (tool, not in the smoketest): `blocks` (block-size / rate
+  invariance), `auto` (knob/model/channel automation sweeps), `periodic` (60 Hz-periodic
+  input, y[n]-y[n-P] residual), `alloc` (malloc hook, audio thread only), `cpu` (per-block
+  thread-CPU mean / p99 / p99.9 / worst; `JB_SR=96000` etc.), `level` (peak / samples over
+  0 dBFS), `dump`, `fixtures`. `JB_CFG="id=value,..."` adds an ad-hoc config.
+- Every existing fixture still nulls: the click fix does not change any default-path audio
+  below the ceiling knee.
+

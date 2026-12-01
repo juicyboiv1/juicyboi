@@ -138,10 +138,17 @@ void GrainShifter::process (float* const* chans, int numChannels, int n, const f
 {
     numChannels = std::min (numChannels, kMaxChannels);
     if (n <= 0 || numChannels <= 0) return;
-    analyse (chans, numChannels, n, ratio[n - 1]);
-
+    // Rev3.3.4: the detector is fed sample by sample, interleaved with the
+    // output, so a detection (and the grain length it sets) lands on the same
+    // sample whatever the host block size (it used to analyse the whole block
+    // first, so results depended on the buffer size; docs/5150-clicks.md).
     for (int i = 0; i < n; ++i)
     {
+        {
+            const float* cur[kMaxChannels] {};
+            for (int c = 0; c < numChannels; ++c) cur[c] = chans[c] + i;
+            analyse (cur, numChannels, 1, ratio[i]);
+        }
         for (int c = 0; c < numChannels; ++c)
             rings[(size_t) c][(size_t) writePos] = chans[c][i];
 

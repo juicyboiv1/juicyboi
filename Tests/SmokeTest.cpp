@@ -32,6 +32,7 @@ int tunerValidation();
 int graphicEqValidation();
 int cabFilterValidation();
 int pitchShiftValidation();
+int realtimeValidation();
 
 int main()
 {
@@ -44,7 +45,7 @@ int main()
     p->prepareToPlay (sr, bs);
     std::printf ("latency: %d samples\n", p->getLatencySamples());
 
-    int failures = legacyRegression() + modelValidation() + presenceValidation() + resonanceValidation() + levelTaperValidation() + editorValidation() + toneStackValidation() + clipperValidation() + speakerLoadValidation() + amp5150Validation() + perAmpValidation() + preampOutValidation() + triodeValidation() + pedalToneValidation() + tunerValidation() + graphicEqValidation() + cabFilterValidation() + pitchShiftValidation();
+    int failures = legacyRegression() + modelValidation() + presenceValidation() + resonanceValidation() + levelTaperValidation() + editorValidation() + toneStackValidation() + clipperValidation() + speakerLoadValidation() + amp5150Validation() + perAmpValidation() + preampOutValidation() + triodeValidation() + pedalToneValidation() + tunerValidation() + graphicEqValidation() + cabFilterValidation() + pitchShiftValidation() + realtimeValidation();
     juce::MidiBuffer midi;
 
     {

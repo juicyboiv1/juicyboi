@@ -41,6 +41,7 @@ public:
     }
     void prepare (double sampleRate) noexcept { stack.prepare (sampleRate); }
     void snap() noexcept { stack.snap(); }
+    void reset() noexcept { stack.reset(); }
     void beginFrame() noexcept { stack.beginFrame(); }
     float process (float x, int ch) noexcept { return stack.process (x, ch); }
 

@@ -114,8 +114,8 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     maxChunk = juce::jmax (1, samplesPerBlock);
     const auto numCh = dsp::kMaxChannels;
 
-    oversampler.prepare (numCh, maxChunk);
-    leadOversampler.prepare (numCh, maxChunk);
+    oversampler.prepare (numCh, maxChunk, sampleRate);
+    leadOversampler.prepare (numCh, maxChunk, sampleRate);
     const auto osRate = sampleRate * oversampler.getFactor();
 
     lead5.configure (voicing5150, false);
@@ -215,6 +215,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
 
     lastChannel = -1;
     riffARunning = riffAv1Running = riffBRunning = lead5Running = rhythm5Running = false; // Rev3: re-wake from rest
+    rectPathRunning = amp5PathRunning = false; // Rev3.3.4: inaudible amp paths are skipped
     updateParameters();
     tone.snap();     // passive TMBs: start on the session's knobs/channel, no fade-in
     leadTone.snap();
@@ -514,10 +515,24 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
     const bool warm = keepAllCascadesWarm;
     const bool rectAudible = warm || modelMix.getCurrentValue() < 1.0f || modelMix.isSmoothing();
     const bool amp5Audible = warm || modelMix.getCurrentValue() > 0.0f || modelMix.isSmoothing();
-    oversampler.processParallel (block, leadBlock, leadOversampler,
+    // Rev3.3.4: an amp that cannot be heard is skipped entirely (no
+    // oversampling, no TMB / recovery / power stage on silence). A path that
+    // wakes up restarts from rest; its crossfade weight starts at 0.
+    if (rectAudible && ! rectPathRunning)
+    {
+        oversampler.reset(); tone.reset(); rectRecovery.reset(); rectSpeaker.reset();
+    }
+    if (amp5Audible && ! amp5PathRunning)
+    {
+        leadOversampler.reset(); leadTone.reset(); power5.reset();
+        leadPresence.reset(); leadResonance.reset(); speaker5.reset();
+    }
+    rectPathRunning = rectAudible;
+    amp5PathRunning = amp5Audible;
+    oversampler.processParallel (block, leadBlock, leadOversampler, rectAudible, amp5Audible,
         [this, numProc, rectAudible, amp5Audible, warm] (juce::dsp::AudioBlock<float>& up, juce::dsp::AudioBlock<float>& leadUp)
     {
-        const auto n = (int) up.getNumSamples();
+        const auto n = (int) juce::jmax (up.getNumSamples(), leadUp.getNumSamples());
         for (int i = 0; i < n; ++i)
         {
             od.beginFrame();
@@ -576,6 +591,8 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
 
             for (int ch = 0; ch < numProc; ++ch)
             {
+              if (rectAudible)
+              {
                 auto* d = up.getChannelPointer ((size_t) ch);
                 const auto x = d[i];
 
@@ -608,6 +625,9 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 d[i] = poOs <= 0.0f
                            ? (spkAmt > 0.0f ? rec + spkAmt * (spk - rec) : rec)
                            : rec + (spkAmt * (1.0f - poOs)) * (spk - rec);
+              }
+              if (amp5Audible)
+              {
 
                 // 5150: both channels run (warm); the relay is a short crossfade
                 // after each channel's Post pot (the TMB between is linear and
@@ -620,6 +640,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 const auto rhy = runRhythm5 ? rhythm5.process (boosted5, ch) * gRhythm : 0.0f;
                 const auto ld  = runLead5   ? lead5.process (boosted5, ch) * gLead     : 0.0f;
                 l[i] = power5.process (leadTone.process (leadAmt >= 1.0f ? ld : (leadAmt <= 0.0f ? rhy : rhy + leadAmt * (ld - rhy)), ch), ch);
+              }
             }
         }
 
@@ -628,18 +649,15 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
         //     it from rest when needed (its crossfade weight starts at 0).
         {
             float* rect[dsp::kMaxChannels] {}, *alt[dsp::kMaxChannels] {};
-            for (int ch = 0; ch < numProc; ++ch)
-            {
-                rect[ch] = up.getChannelPointer ((size_t) ch);
-                alt[ch] = leadUp.getChannelPointer ((size_t) ch);
-            }
             if (rectAudible)
             {
+                for (int ch = 0; ch < numProc; ++ch) rect[ch] = up.getChannelPointer ((size_t) ch);
                 if (! rectEqRunning) graphicEq.reset();
                 graphicEq.process (rect, numProc, n);
             }
             if (amp5Audible)
             {
+                for (int ch = 0; ch < numProc; ++ch) alt[ch] = leadUp.getChannelPointer ((size_t) ch);
                 if (! leadEqRunning) leadGraphicEq.reset();
                 leadGraphicEq.process (alt, numProc, n);
             }
@@ -667,7 +685,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
     // 3c) 5150 Presence + Resonance (one NFB loop) and the 4x12 load, whose
     //     output impedance follows the same loop (Resonance acts at the cab peak).
     speaker5.setLoop (leadResonance.resistance(), leadPresence.resistance());
-    for (int i = 0; i < len; ++i)
+    for (int i = 0; i < (amp5Audible ? len : 0); ++i)
     {
         leadPresence.beginFrame();
         leadResonance.beginFrame (leadPresence.resistance());
@@ -737,6 +755,16 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
         gate.process (keyBuffer.getReadPointer (0), chans, numProc, len);
         gate5.process (keyBuffer5.getReadPointer (0), chans5, numProc, len);
     }
+
+    // 4d) Rev3.3.4: 5150 output ceiling (no Master; Presence/Resonance can push
+    //     riffs past 0 dBFS -> interface clipping). Transparent below -3.1 dBFS.
+    if (amp5Audible)
+        for (int ch = 0; ch < numProc; ++ch)
+        {
+            auto* l = leadBuffer.getWritePointer (ch);
+            for (int i = 0; i < len; ++i)
+                l[i] = dsp::OutputCeiling::process (l[i]);
+        }
 
     // 5) Rectifier master, model crossfade (the 5150 has no Master: its Post
     //    pots set its level), 6) bypass crossfade

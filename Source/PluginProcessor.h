@@ -20,6 +20,7 @@
 #include "dsp/NoiseGate.h"
 #include "dsp/Tuner.h"
 #include "dsp/PitchShifter.h"
+#include "dsp/OutputCeiling.h"
 
 /** juicyboi — heavy-riff preamp. Two amps, each with its OWN full settings set
     (Rev2.4, docs/per-amp-state.md); `preamp_model` picks the one you hear:
@@ -247,6 +248,7 @@ private:
     juce::AudioBuffer<float> keyBuffer, keyBuffer5; // mono gate keys: post shared-cal, pre-gain (per amp)
     juce::AudioBuffer<float> preampBuffer, preampBuffer5; // post-EQ copies for the Preamp Out mix
 
+    bool rectPathRunning = false, amp5PathRunning = false; // Rev3.3.4 inaudible-amp skip
     int maxChunk = 512;
     int lastChannel = -1;
 

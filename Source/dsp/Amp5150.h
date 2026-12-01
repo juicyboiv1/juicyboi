@@ -454,6 +454,7 @@ public:
         stage.prepare (fs, s);
     }
     inline float process (float x, int ch) noexcept { return stage.process (x * voicing.postScale, ch) * voicing.powerOut; }
+    void reset() noexcept { stage.reset(); }
 
     /** Post knob (0..10) -> pot gain (two-decade audio taper; 0 = silent). */
     static float postGain (float knob) noexcept { return (float) audioTaper ((double) knob); }
@@ -507,6 +508,7 @@ public:
         }
     }
     float process (float x, int ch) noexcept { return load.process (x, ch); }
+    void reset() noexcept { load.reset(); }
     SpeakerLoadParams params() const noexcept { return { voicing.spkRe, voicing.spkRes, voicing.spkF0, voicing.spkQ, zNow }; }
     double outputImpedance() const noexcept { return zNow; }
 
