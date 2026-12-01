@@ -1,0 +1,113 @@
+// Rev3.4.1 fuzz investigation: full-chain A/B renderer.
+// usage: juicyboi_fullrender <outdir> <sr> <block> <cab 0|1> [stateDirIn]
+// For each config renders chugE/gallopD/openE/leadLick through the FULL default chain
+// (only the amp/gain params set; cab per arg; everything else at the build's defaults),
+// writes <outdir>/<cfg>-<sig>.f32 and <outdir>/<cfg>.state (getStateInformation).
+// If stateDirIn is given, each config's state is restored from <stateDirIn>/<cfg>.state instead.
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+#include <fstream>
+#include <iterator>
+
+extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+namespace {
+constexpr double twoPi = 6.283185307179586;
+void setParam (juce::AudioProcessor& p, const char* id, float v)
+{
+    auto& proc = dynamic_cast<JuicyboiAudioProcessor&> (p);
+    if (auto* param = proc.apvts.getParameter (id)) param->setValueNotifyingHost (param->convertTo0to1 (v));
+}
+double string (double f, double u, double dec, double amp)
+{
+    if (u < 0) return 0.0;
+    double s = 0;
+    for (int k = 1; k <= 30; ++k)
+    {
+        const double fk = f * k * (1.0 + 0.0004 * k * k);
+        if (fk > 15000.0) break;
+        const double a = (k == 1 ? 1.0 : 1.2 / std::pow ((double) k, 1.1)) * std::exp (-u * dec * (1.0 + 0.15 * k));
+        s += a * std::sin (twoPi * fk * u + 0.7 * k);
+    }
+    return amp * s * std::min (1.0, u / 0.0008);
+}
+struct Sig { const char* name; double seconds; std::function<double (double)> f; };
+std::vector<Sig> signals()
+{
+    return {
+        { "chugE", 3.0, [] (double t) { const double step = 60.0 / 160.0 / 4.0; const int k = (int) (t / step); const double u = t - k * step;
+              return k >= 16 ? 0.0 : string (82.41, u, 28.0, (k % 4 == 0 ? 0.35 : 0.25)); } },
+        { "gallopD", 3.0, [] (double t) { const double q = 60.0 / 150.0; const double pat[] { 0.0, 0.5, 0.75 }; double x = 0;
+              for (int b = 0; b < 4; ++b) for (double o : pat) { const double s0 = b * q + o * q; x += string (73.42, t - s0, 30.0, 0.3) * (t - s0 < 0.6 * q ? 1.0 : 0.0); }
+              const double c0 = 4 * q; if (t >= c0 && t < c0 + 1.0) x += string (73.42, t - c0, 2.5, 0.25) + string (110.0, t - c0, 2.5, 0.2) + string (146.83, t - c0, 2.5, 0.18);
+              return x; } },
+        { "openE", 2.0, [] (double t) { return string (82.41, t, 1.5, 0.35); } },
+        { "lick", 2.0, [] (double t) { const double notes[] { 329.6, 392.0, 440.0, 493.9, 587.3, 659.3, 587.3, 493.9 }; const int k = (int) (t / 0.25); const double u = t - k * 0.25;
+              return k >= 8 ? 0.0 : string (notes[k], u, 3.0, 0.2); } },
+    };
+}
+struct Cfg { const char* name; std::function<void (juce::AudioProcessor&)> set; };
+std::vector<Cfg> configs()
+{
+    return {
+        { "default", [] (auto&) {} },
+        { "redv2g7", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 7); } },
+        { "redv2g9", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 9); } },
+        { "lead7", [] (auto& p) { setParam (p, "preamp_model", 1); setParam (p, "m5150_channel", 1); setParam (p, "m5150_lead_pre", 7); } },
+        { "lead9", [] (auto& p) { setParam (p, "preamp_model", 1); setParam (p, "m5150_channel", 1); setParam (p, "m5150_lead_pre", 9); } },
+    };
+}
+}
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    if (argc < 5) { std::printf ("usage\n"); return 1; }
+    const std::string dir = argv[1]; const double sr = std::atof (argv[2]); const int bs = std::atoi (argv[3]); const bool cab = std::atoi (argv[4]) != 0;
+    std::string stIn = argc > 5 ? argv[5] : ""; if (stIn == "-") stIn.clear();
+    const int inCh = argc > 6 ? std::atoi (argv[6]) : 1; const bool varBlock = argc > 7 && std::atoi (argv[7]) != 0;
+    juce::Random rng (1234);
+    for (const auto& c : configs())
+    {
+        std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
+        p->setPlayConfigDetails (inCh, 2, sr, bs);
+        if (stIn.empty())
+        {
+            for (auto* id : { "cab_enable", "m5150_cab_enable" }) setParam (*p, id, cab ? 1.0f : 0.0f);
+            c.set (*p);
+        }
+        else
+        {
+            std::ifstream f (stIn + "/" + c.name + ".state", std::ios::binary);
+            std::vector<char> d ((std::istreambuf_iterator<char> (f)), {});
+            p->setStateInformation (d.data(), (int) d.size());
+        }
+        { juce::MemoryBlock mb; p->getStateInformation (mb);
+          if (auto* f = std::fopen ((dir + "/" + c.name + ".state").c_str(), "wb")) { std::fwrite (mb.getData(), 1, mb.getSize(), f); std::fclose (f); }
+          if (auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize())) xml->writeTo (juce::File (dir + "/" + c.name + ".xml")); }
+        for (const auto& s : signals())
+        {
+            p->prepareToPlay (sr, bs);
+            p->reset();
+            juce::AudioBuffer<float> buf (2, bs); juce::MidiBuffer midi;
+            const long pre = (long) (0.5 * sr), n = pre + (long) (s.seconds * sr);
+            std::vector<float> out;
+            for (long t = 0; t < n;)
+            {
+                const int len = varBlock ? 1 + rng.nextInt (bs) : bs;
+                buf.setSize (2, len, false, false, true);
+                buf.clear();
+                for (int i = 0; i < len; ++i) { const long k = t + i - pre; const float v = k < 0 ? 0.0f : (float) s.f ((double) k / sr); buf.setSample (0, i, v); if (inCh > 1) buf.setSample (1, i, 0.0f); }
+                p->processBlock (buf, midi);
+                for (int i = 0; i < len; ++i) if (t + i >= pre) out.push_back (buf.getSample (0, i));
+                t += len;
+            }
+            if (auto* f = std::fopen ((dir + "/" + c.name + "-" + s.name + ".f32").c_str(), "wb")) { std::fwrite (out.data(), 4, out.size(), f); std::fclose (f); }
+        }
+    }
+    std::printf ("rendered %s sr=%g bs=%d cab=%d\n", dir.c_str(), sr, bs, (int) cab);
+    return 0;
+}

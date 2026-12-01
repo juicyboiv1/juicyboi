@@ -255,3 +255,14 @@ if(JUICYBOI_BUILD_TESTS)
         $<TARGET_PROPERTY:juicyboi,COMPILE_DEFINITIONS>)
     target_link_libraries(juicyboi_screenshots PRIVATE juicyboi juce::juce_recommended_config_flags)
 endif()
+
+# Rev3.4.1 full-chain A/B renderer (any sample rate / block size / input layout,
+# saves and restores state; builds against Rev2.4+ trees): docs/tone-fuzz.md
+# juicyboi_fullrender <outdir> <sr> <block> <cab 0|1> [stateDir|-] [inCh] [varBlock]
+if(JUICYBOI_BUILD_TESTS)
+    juce_add_console_app(juicyboi_fullrender PRODUCT_NAME "juicyboi_fullrender")
+    target_sources(juicyboi_fullrender PRIVATE Tests/FullRender.cpp)
+    target_include_directories(juicyboi_fullrender PRIVATE Source $<TARGET_PROPERTY:juicyboi,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(juicyboi_fullrender PRIVATE $<TARGET_PROPERTY:juicyboi,COMPILE_DEFINITIONS>)
+    target_link_libraries(juicyboi_fullrender PRIVATE juicyboi juce::juce_recommended_config_flags)
+endif()
