@@ -239,3 +239,19 @@ session with Boost on.
 - Every existing fixture still nulls: the click fix does not change any default-path audio
   below the ceiling knee.
 
+## Rev3.4
+
+- The 5150 voicing changes on purpose (docs/tone-tight.md). **`lead-rev3.4.f32`** (the five
+  LeadFixture configurations) and **`rev3.4-bypass.f32`** (the four BypassRender scenarios)
+  were captured ONCE from the Rev3.4 build with `JB_CAPTURE_REV34=1`. Do not regenerate
+  them from later code.
+  - The 5150 configurations (0-2) must null against `lead-rev3.4.f32` and stay within
+    1.5 dB of Rev3.2 and of Rev2.4.
+  - The Rectifier configurations (3, 4) keep every earlier null, bit-identical to Rev3.2.
+  - PITCH off: the Rectifier scenarios still match v3.2.2 bit for bit, and the 5150 ones
+    match Rev3.4.
+- `Amp5150Test`: the Resonance share of the 4x12 bump must exceed 2.5 dB (it was 3 dB).
+  zOpen 86 ohm raises the Resonance-0 bump to +10 dB.
+- `juicyboi_tonerender <dir>` + `tools/tone/metrics.py` give the A/B tables in
+  docs/tone-tight.md.
+

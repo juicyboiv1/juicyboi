@@ -120,6 +120,10 @@ void TunerPedal::timerCallback()
         if (onChanged) repaint();
         else           repaint (displayArea.expanded (4.0f).toNearestInt());
     }
+    // Rev3.4: idle rate while the tuner is off (the footswitch still calls
+    // this immediately; automation of tuner_on shows within 200 ms).
+    const int hz = (on || previewDisplay.has_value()) ? 30 : 5;
+    if (getTimerInterval() != 1000 / hz) startTimerHz (hz);
 }
 
 void TunerPedal::paint (Graphics& g)

@@ -319,14 +319,14 @@ public:
         0.8 keeps the driven 40/80/100 Hz response of Rev2.4 (juicyboi_bassprobe,
         docs/triode.md "Low end"). */
     static constexpr double kShelfCompensation = 0.8;
-    Shelf cathodeShelf() const noexcept
+    Shelf cathodeShelf (double compensation = kShelfCompensation) const noexcept
     {
         if (p.ck <= 0.0 || p.rk <= 0.0) return {};
         double gm, gp;
         triode::plateCurrent (t, op.vg - op.vk, op.vp - op.vk, gm, gp);
         const auto rp = 1.0 / gp, mu = gm * rp;
         const auto wz = 1.0 / (p.rk * p.ck);
-        return { wz, wz * std::pow (1.0 + (mu + 1.0) * p.rk / (p.ra + rp), kShelfCompensation) };
+        return { wz, wz * std::pow (1.0 + (mu + 1.0) * p.rk / (p.ra + rp), compensation) };
     }
 
 private:

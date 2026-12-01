@@ -119,7 +119,10 @@ int amp5150Validation()
             if (k == 10.0) bump10 = bump;
         }
         std::printf ("5150: 4x12 bump at %.0f Hz re 1 kHz: Resonance 0 %+.2f dB, 10 %+.2f dB\n", v.spkF0, bump0, bump10);
-        check ("speaker bump grows with Resonance (Resonance acts at the cab peak)", rising && bump10 > bump0 + 3.0 && bump0 > 0.5);
+        // Rev3.4: zOpen 24 -> 86 ohm (4x 6L6GC, docs/tone-tight.md) raises the Resonance-0
+        // bump (+5.4 -> +10.0 dB), so the knob's share at the cab peak is 2.6 dB on top
+        // (it was 3.1 dB); LeadResonance itself still adds up to +9.2 dB of low end.
+        check ("speaker bump grows with Resonance (Resonance acts at the cab peak)", rising && bump10 > bump0 + 2.5 && bump0 > 0.5);
     }
     // 6) Post Gain taper: 0 = silent, 10 = full, 5 = -20.8 dB
     check ("Post Gain: 0 silent, 10 unity, 5 = -20.8 dB (two-decade audio taper)",

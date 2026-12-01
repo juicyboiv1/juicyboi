@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(JUICYBOI VERSION 3.3.4 LANGUAGES C CXX)
+project(JUICYBOI VERSION 3.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -236,6 +236,15 @@ if(JUICYBOI_BUILD_TESTS)
     target_compile_definitions(juicyboi_clickprobe PRIVATE
         $<TARGET_PROPERTY:juicyboi,COMPILE_DEFINITIONS>)
     target_link_libraries(juicyboi_clickprobe PRIVATE juicyboi juce::juce_recommended_config_flags)
+
+    # Rev3.4 tone A/B renderer (builds against Rev2.4+ too): juicyboi_tonerender <outdir>
+    juce_add_console_app(juicyboi_tonerender PRODUCT_NAME "juicyboi_tonerender")
+    target_sources(juicyboi_tonerender PRIVATE Tests/ToneRender.cpp)
+    target_include_directories(juicyboi_tonerender PRIVATE Source
+        $<TARGET_PROPERTY:juicyboi,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(juicyboi_tonerender PRIVATE
+        $<TARGET_PROPERTY:juicyboi,COMPILE_DEFINITIONS>)
+    target_link_libraries(juicyboi_tonerender PRIVATE juicyboi juce::juce_recommended_config_flags)
 
     # Offscreen editor screenshots: juicyboi_screenshots <output-dir>
     juce_add_console_app(juicyboi_screenshots PRODUCT_NAME "juicyboi_screenshots")

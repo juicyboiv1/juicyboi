@@ -312,6 +312,14 @@ struct Voicing5150
     double outLpHz = 12000.0;    // power-section / OT bandwidth stand-in (not a preamp part)
     float  outGain = 0.72f;
     float  preGainTrim = 3.0f;   // level into V1B after the Pre Gain network
+    // Cathode-bypass give-back (Triode.h ShelfEq, 1 = full loss restored, 0 = bare
+    // schematic). Rev3: 0.8 on every bypassed stage. Rev3.4 (docs/tone-tight.md):
+    // V1A (R12 1.8K, C3 1uF: shelf from ~88 Hz) goes to 0.2, close to the real
+    // circuit, so less sub-bass reaches the clipping stages (faster attack, less
+    // bias-shift smear). V1B/V2B keep 0.8: steady low-E weight at Pre 6 stays at
+    // Rev3, and the 4x12 bump (zOpen) adds 60-150 Hz back after the distortion.
+    double shelfCompensation = 0.8;
+    std::array<double, 6> stageShelfCompensation { 0.2, -1.0, -1.0, -1.0, -1.0, -1.0 }; // < 0: use shelfCompensation
 
     // Rhythm-only differences (channel relay K1, docs/5150.md)
     double rhythmV1bShelfN = 187.0, rhythmV1bShelfD = 87.0; // C26 22uF: undoes the 1uF bypass shelf
@@ -321,13 +329,21 @@ struct Voicing5150
 
     // Power section (Post Gain -> RecoveryStage)
     float postScale = 17.0f;     // Post knob gain (audio taper) x postScale into the stage
-    float powerDrive = 2.0f, powerBias = -0.40f, powerPositive = 1.30f, powerNegative = 1.00f;
+    // Rev3.4 (docs/tone-tight.md): bias -0.40 -> -0.20. The 5150's output stage is
+    // push-pull (4x 6L6GC), which cancels even order; the old one-sided curve made a
+    // DC/sub-bass product (DC mean 0.036, sub-45 Hz -13 dB re total) that smeared
+    // palm mutes. Half the asymmetry stays for the single-ended V3A driver / PI.
+    float powerDrive = 2.0f, powerBias = -0.20f, powerPositive = 1.30f, powerNegative = 1.00f;
     float powerOut = 0.33f;      // fixed level after the stage
     double powerHpHz = 12.0;
 
     // 4x12 load (SpeakerLoad) with closed-loop output impedance from the NFB loop
     double spkRe = 6.4, spkRes = 35.0, spkF0 = 100.0, spkQ = 3.0;
-    double zOpen = 24.0;         // open-loop output impedance at the speaker tap, ohms
+    // Rev3.4: 24 -> 86 ohm (docs/tone-tight.md). 4x 6L6GC, rp ~ 22.5 k (datasheet,
+    // class A1) and Raa ~ 1.9 k: 47 ohm (both sides) .. 95 ohm (one side, class B) at
+    // the 4 ohm tap, 95 .. 190 ohm at 8 ohm. The tube amp's 4x12 bump comes back
+    // AFTER the distortion: chug weight (60-150 Hz) without pre-clip flub.
+    double zOpen = 86.0;         // open-loop output impedance at the speaker tap, ohms
 };
 
 inline const Voicing5150& defaultVoicing5150() noexcept
@@ -352,7 +368,7 @@ public:
             lp2[i].setup (OnePole::Type::lowPass, s.lp2 > 0.0 ? s.lp2 : 20000.0, fs);
             hp[i].reset(); lp[i].reset(); lp2[i].reset();
             tube[i].prepare (fs, voicing.tubes[i]);
-            { const auto sh = tube[i].cathodeShelf(); shelfEq[i].setup (sh.wz, sh.wp, fs); }
+            { const auto sh = tube[i].cathodeShelf (voicing.stageShelfCompensation[i] >= 0.0 ? voicing.stageShelfCompensation[i] : voicing.shelfCompensation); shelfEq[i].setup (sh.wz, sh.wp, fs); }
             map[i] = triode::mapStage (voicing.tubes[i], s.drive, s.bias, s.positive, s.negative, (double) (rhythm ? voicing.rhythmTriodeDrive[i] : voicing.triodeDrive[i]));
             map[i].outScale *= s.attenuation;
         }

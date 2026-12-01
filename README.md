@@ -1,4 +1,4 @@
-# juicyboi — heavy-riff preamp (Rev3, v3.3.4)
+# juicyboi — heavy-riff preamp (Rev3, v3.4.0)
 
 A desktop guitar preamp plugin / standalone app (e.g. guitar DI through a Focusrite
 interface) built with JUCE 9.
@@ -546,9 +546,11 @@ docs/pitch-shift.md        Rev3.3 PITCH pedal: modes, engines, latency decision,
 docs/brushed-metal.md      Rev3.3.3 brushed black-metal panels (lifted blacks, stronger grain)
 docs/hex-grille.md          Rev3.3.3 5150 hexagonal perforated metal grille (amp panels, TUNE, GATE, CAB)
 docs/5150-clicks.md         Rev3.3.4 5150 pops/clicks: causes, evidence, fixes, CPU before/after
+docs/tone-tight.md          Rev3.4 tight, hard-hitting 5150: voicing changes, A/B metrics (60-150 Hz, attack, sub, DC)
   PitchShiftTest.cpp       Rev3.3 PITCH: intervals, toggles, bypass vs v3.2.2, clicks, latency, CPU
   BypassRender.h           renders behind Tests/rev3.2.2-bypass.f32 (captured once from v3.2.2)
   RealtimeTest.cpp         Rev3.3.4: block-size invariance, 5150 output ceiling, amp skip/wake, adaptive oversampling
+  ToneRender.cpp           juicyboi_tonerender <dir>: Rev3.4 chug/gallop/open-E A/B renders (tools/tone/metrics.py)
   ClickProbe.cpp           juicyboi_clickprobe blocks|auto|cpu|alloc|periodic|level|dump|fixtures [cfg]
 ```
 
