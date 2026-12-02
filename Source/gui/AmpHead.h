@@ -55,6 +55,9 @@ private:
     ParamSlider rhythmPre, leadPre, low5, mid5, high5, rhythmPost, leadPost, leadResonance, leadPresence;
     ToggleSwitch standby, model, channel, voice;
     ToggleSwitch channel5, bright, crunch;
+    // Rev3.5 Rectifier power section: POWER on/off, 6L6/EL34, Silicon Diode/Tube rectifier
+    ToggleSwitch power, powerTubes, rectifier;
+    int powerUiState = -1; ///< (POWER on, Preamp Out) last shown, for the dimming
     Pilot pilot;
 
     static constexpr int numRectKnobs = 6, num5150Knobs = 9, numKnobs = numRectKnobs + num5150Knobs;
