@@ -30,6 +30,7 @@ int legacyRegression()
         for (int boost = 0; boost < 3; ++boost)
         {
             JuicyboiAudioProcessor p;
+            parameter (p, "rect_power", 0.0f); // Rev3.5: Rev3-era fixture, power section off
             parameter (p, "channel", voice == 2 ? 1.0f : 0.0f);
             parameter (p, "red_voice", voice == 1 ? 1.0f : 0.0f);
             parameter (p, "od_enable", boost == 0 ? 0.0f : 1.0f);

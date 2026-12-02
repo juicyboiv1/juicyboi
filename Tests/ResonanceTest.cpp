@@ -38,6 +38,7 @@ void set (JuicyboiAudioProcessor& p, const char* id, float v)
 float get (JuicyboiAudioProcessor& p, const char* id) { return p.apvts.getRawParameterValue (id)->load(); }
 void configure (JuicyboiAudioProcessor& p, float model, float resonance, bool eq)
 {
+    set (p, "rect_power", 0.0f); // Rev3.5: pre-power-section references
     set (p, "preamp_model", model); set (p, "lead_resonance", resonance); set (p, "lead_presence", 4.0f);
     set (p, "od_enable", 1.0f); set (p, "od_type", 0.0f); set (p, "pre_gain", 9.0f);
     set (p, "eq_enable", eq ? 1.0f : 0.0f); set (p, "eq_100", 5.0f); set (p, "eq_3k2", -4.0f);

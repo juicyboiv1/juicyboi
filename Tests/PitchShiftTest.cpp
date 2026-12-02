@@ -180,14 +180,14 @@ int pitchShiftValidation()
         for (int i = 0; i < ps.size(); ++i)
             if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (ps[i]))
                 if (r->getParameterID() == "m5150_cab_lpf") idxLpf5 = i;
-        bool order = idxLpf5 >= 0 && ps.size() == idxLpf5 + 1 + 2 * jb::params::numPitchSlots;
+        bool order = idxLpf5 >= 0 && ps.size() == idxLpf5 + 1 + 2 * jb::params::numPitchSlots + 3; // + Rev3.5 rect power (RectPowerTest)
         for (int a = 0; order && a < 2; ++a)
             for (int s = 0; s < jb::params::numPitchSlots; ++s)
             {
                 auto* r = dynamic_cast<juce::RangedAudioParameter*> (ps[idxLpf5 + 1 + a * jb::params::numPitchSlots + s]);
                 order = order && r != nullptr && r->getParameterID() == jb::params::ampPitchId (a, (PS) s);
             }
-        check ("18 PITCH parameters appended last (after m5150_cab_lpf), amp 0 then m5150_", order);
+        check ("18 PITCH parameters appended after m5150_cab_lpf (then Rev3.5 rect power), amp 0 then m5150_", order);
         auto get = [&] (const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
         const bool defs = get ("pitch_on") < 0.5f && get ("m5150_pitch_on") < 0.5f && get ("pitch_shift") == 12.0f
                           && get ("pitch_transpose") > 0.5f && get ("pitch_whammy") < 0.5f && get ("pitch_poly") < 0.5f

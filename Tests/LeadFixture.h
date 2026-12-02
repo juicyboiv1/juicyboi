@@ -27,6 +27,7 @@ inline constexpr int numConfigs = 5, blocks = 32, blockSize = 256;
 // 4: Orange, Bass 5, Mid 7, Treble 3, Presence 2, OD-808 on, EQ on
 inline void configure (JuicyboiAudioProcessor& p, int config)
 {
+    setParam (p, "rect_power", 0.0f); // Rev3.5: fixtures predate the power section (null-safe on old trees)
     switch (config)
     {
         case 0: setParam (p, "preamp_model", 1.0f); break;

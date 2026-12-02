@@ -57,6 +57,18 @@ std::vector<Cfg> configs()
         { "default", [] (auto&) {} },
         { "redv2g7", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 7); } },
         { "redv2g9", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 9); } },
+        // Rev3.5 Rectifier power section (rect_power / rect_power_tubes / rect_rectifier; ignored by older trees)
+        { "rp7off",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 0); } },
+        { "rp7dio",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 1); setParam (p, "rect_power_tubes", 0); setParam (p, "rect_rectifier", 0); } },
+        { "rp7tube", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 1); setParam (p, "rect_power_tubes", 0); setParam (p, "rect_rectifier", 1); } },
+        { "rp7el34", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 1); setParam (p, "rect_power_tubes", 1); setParam (p, "rect_rectifier", 0); } },
+        { "rp9off",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 9); setParam (p, "rect_power", 0); } },
+        { "rp9dio",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 9); setParam (p, "rect_power", 1); setParam (p, "rect_rectifier", 0); } },
+        { "rp9tube", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 1); setParam (p, "pre_gain", 9); setParam (p, "rect_power", 1); setParam (p, "rect_rectifier", 1); } },
+        { "rv1dio",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 0); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 1); } },
+        { "rv1off",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 0); setParam (p, "red_voice", 0); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 0); } },
+        { "orgdio",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 1); } },
+        { "orgoff",  [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 0); } },
         { "lead7", [] (auto& p) { setParam (p, "preamp_model", 1); setParam (p, "m5150_channel", 1); setParam (p, "m5150_lead_pre", 7); } },
         { "lead9", [] (auto& p) { setParam (p, "preamp_model", 1); setParam (p, "m5150_channel", 1); setParam (p, "m5150_lead_pre", 9); } },
     };

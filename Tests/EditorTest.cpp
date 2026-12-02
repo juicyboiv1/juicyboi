@@ -140,6 +140,32 @@ int editorValidation()
            showing (findById (root, "channel")) && showing (findById (root, "red_voice")) && showing (findById (root, "pre_presence"))
                && ! showing (findById (root, "lead_presence")) && ! showing (findById (root, "lead_resonance")));
     check ("Red Voice dimmed/disabled on Orange", ! findById (root, "red_voice")->isEnabled());
+    {   // Rev3.5 power group: POWER / 6L6-EL34 / DIODE-TUBE on the Rectifier head, no overlaps
+        auto* pw = findById (ed->getHead(), "rect_power");
+        auto* tb = findById (ed->getHead(), "rect_power_tubes");
+        auto* rc = findById (ed->getHead(), "rect_rectifier");
+        auto* sb = findById (ed->getHead(), "bypass");
+        bool ok = showing (pw) && showing (tb) && showing (rc) && sb != nullptr
+                  && dynamic_cast<jb::gui::ToggleSwitch*> (pw) != nullptr;
+        if (ok)
+        {
+            const juce::Component* all[] { pw, tb, rc, sb, findById (ed->getHead(), "preamp_model"), findById (root, "channel"),
+                                           findById (root, "red_voice"), findById (root, "pre_gain") };
+            for (size_t i = 0; i < std::size (all); ++i)
+                for (size_t j = i + 1; j < std::size (all); ++j)
+                    ok = ok && all[i] != nullptr && all[j] != nullptr && ! all[i]->getBounds().intersects (all[j]->getBounds());
+            // left of STBY, right of the revision plate (x 46..128), inside the panel
+            ok = ok && pw->getX() > 128 && rc->getRight() < sb->getX() && pw->getY() >= 286 && pw->getBottom() <= 406;
+        }
+        check ("Rectifier power group (POWER, 6L6/EL34, DIODE/TUBE) shown left of STBY, no overlaps", ok);
+        setParam (p, "rect_power", 0.0f); ed->getHead().syncModelNow();
+        const bool dimOff = tb->getAlpha() < 0.6f && rc->getAlpha() < 0.6f && pw->getAlpha() > 0.9f && tb->isEnabled();
+        setParam (p, "rect_power", 1.0f); setParam (p, "preamp_out", 1.0f); ed->getHead().syncModelNow();
+        const bool dimPo = pw->getAlpha() < 0.6f && tb->getAlpha() < 0.6f;
+        setParam (p, "preamp_out", 0.0f); ed->getHead().syncModelNow();
+        check ("power switches dim with POWER off (tubes/rectifier) and in Preamp Out (all three)",
+               dimOff && dimPo && tb->getAlpha() > 0.9f && rc->getAlpha() > 0.9f);
+    }
 
     // 4. Model toggle (= preamp_model) swaps to the 5150 faceplate, other params untouched
     if (auto* model = dynamic_cast<jb::gui::ToggleSwitch*> (findById (root, "preamp_model")))
@@ -151,7 +177,8 @@ int editorValidation()
                              "RESONANCE/RESO", "PRESENCE/PRES" });
     check ("5150 faceplate: 5150 Presence/Resonance shown, Rectifier-only hidden",
            showing (findById (root, "lead_presence")) && showing (findById (root, "lead_resonance"))
-               && ! showing (findById (root, "channel")) && ! showing (findById (root, "red_voice")) && ! showing (findById (root, "pre_presence")));
+               && ! showing (findById (root, "channel")) && ! showing (findById (root, "red_voice")) && ! showing (findById (root, "pre_presence"))
+               && ! showing (findById (root, "rect_power")) && ! showing (findById (root, "rect_power_tubes")) && ! showing (findById (root, "rect_rectifier")));
     {   // 5150 faceplate: no Master, no Input (shared Input Cal stays on the drawer)
         bool all5150 = true;
         for (auto* id : { "m5150_channel", "m5150_bright", "m5150_crunch", "m5150_rhythm_pre", "m5150_lead_pre",

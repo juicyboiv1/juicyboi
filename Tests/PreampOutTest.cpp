@@ -74,7 +74,7 @@ int preampOutValidation()
         const auto idx = ps.indexOf (po);
         auto idAt = [&] (int i) { auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*> (ps[i]); return w != nullptr ? w->paramID : juce::String(); };
         check ("preamp_out appended after Rev3.0 params (then tuner, cab HPF/LPF, PITCH), default Full Amp, gain is unity",
-               po != nullptr && idx == ps.size() - 7 - 2 * jb::params::numPitchSlots
+               po != nullptr && idx == ps.size() - 7 - 2 * jb::params::numPitchSlots - 3 /* Rev3.5 rect power */
                    && idAt (idx + 1) == "tuner_on" && idAt (idx + 2) == "tuner_ref"
                    && idAt (idx + 3) == "cab_hpf" && idAt (idx + 4) == "cab_lpf"
                    && idAt (idx + 5) == "m5150_cab_hpf" && idAt (idx + 6) == "m5150_cab_lpf"
@@ -90,6 +90,7 @@ int preampOutValidation()
         set (p, "m5150_cab_enable", 0.0f);
         set (p, "gate_enable", 0.0f);
         set (p, "m5150_gate_enable", 0.0f);
+        set (p, "rect_power", 0.0f); // Rev3.5: Rev3.4.1 behaviour; RectPowerTest covers power on
     };
 
     // Red v1 / Orange: no speaker load, cab off, unity trim -> Preamp Out is bit-identical

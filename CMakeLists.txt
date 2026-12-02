@@ -151,7 +151,7 @@ target_link_libraries(juicyboi
 option(JUICYBOI_BUILD_TESTS "Build the headless smoke test" ON)
 if(JUICYBOI_BUILD_TESTS)
     juce_add_console_app(juicyboi_smoketest PRODUCT_NAME "juicyboi_smoketest")
-    target_sources(juicyboi_smoketest PRIVATE Tests/SmokeTest.cpp Tests/PreampModelTest.cpp Tests/ModelValidation.cpp Tests/PresenceTest.cpp Tests/ResonanceTest.cpp Tests/LevelTaperTest.cpp Tests/EditorTest.cpp Tests/ToneStackTest.cpp Tests/ClipperTest.cpp Tests/SpeakerLoadTest.cpp Tests/Amp5150Test.cpp Tests/PerAmpTest.cpp Tests/PreampOutTest.cpp Tests/TriodeTest.cpp Tests/PedalToneTest.cpp Tests/TunerTest.cpp Tests/GraphicEqTest.cpp Tests/CabFilterTest.cpp Tests/PitchShiftTest.cpp Tests/RealtimeTest.cpp)
+    target_sources(juicyboi_smoketest PRIVATE Tests/SmokeTest.cpp Tests/PreampModelTest.cpp Tests/ModelValidation.cpp Tests/PresenceTest.cpp Tests/ResonanceTest.cpp Tests/LevelTaperTest.cpp Tests/EditorTest.cpp Tests/ToneStackTest.cpp Tests/ClipperTest.cpp Tests/SpeakerLoadTest.cpp Tests/Amp5150Test.cpp Tests/PerAmpTest.cpp Tests/PreampOutTest.cpp Tests/TriodeTest.cpp Tests/PedalToneTest.cpp Tests/TunerTest.cpp Tests/GraphicEqTest.cpp Tests/CabFilterTest.cpp Tests/PitchShiftTest.cpp Tests/RectPowerTest.cpp Tests/RealtimeTest.cpp)
     # Reuse the plugin's JUCE module objects/includes/defines rather than
     # compiling the modules a second time.
     target_include_directories(juicyboi_smoketest PRIVATE Source Tests
@@ -265,4 +265,10 @@ if(JUICYBOI_BUILD_TESTS)
     target_include_directories(juicyboi_fullrender PRIVATE Source $<TARGET_PROPERTY:juicyboi,INCLUDE_DIRECTORIES>)
     target_compile_definitions(juicyboi_fullrender PRIVATE $<TARGET_PROPERTY:juicyboi,COMPILE_DEFINITIONS>)
     target_link_libraries(juicyboi_fullrender PRIVATE juicyboi juce::juce_recommended_config_flags)
+    # Rev3.5 Rectifier power-section probe: juicyboi_rectpowerprobe <outdir> <drive> <makeup> [gain voice channel cab] | cpu
+    juce_add_console_app(juicyboi_rectpowerprobe PRODUCT_NAME "juicyboi_rectpowerprobe")
+    target_sources(juicyboi_rectpowerprobe PRIVATE Tests/RectPowerProbe.cpp)
+    target_include_directories(juicyboi_rectpowerprobe PRIVATE Source $<TARGET_PROPERTY:juicyboi,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(juicyboi_rectpowerprobe PRIVATE $<TARGET_PROPERTY:juicyboi,COMPILE_DEFINITIONS>)
+    target_link_libraries(juicyboi_rectpowerprobe PRIVATE juicyboi juce::juce_recommended_config_flags)
 endif()

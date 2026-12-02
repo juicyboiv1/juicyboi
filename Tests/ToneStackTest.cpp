@@ -376,6 +376,7 @@ int toneStackValidation()
             for (int boost = 0; boost < 3; ++boost)
             {
                 JuicyboiAudioProcessor p;
+                setP (p, "rect_power", 0.0f); // Rev3.5: legacy level reference, power section off
                 setP (p, "channel", voice == 2 ? 1.0f : 0.0f); setP (p, "red_voice", voice == 1 ? 1.0f : 0.0f);
                 setP (p, "od_enable", boost == 0 ? 0.0f : 1.0f); setP (p, "od_type", boost == 2 ? 1.0f : 0.0f);
                 p.setPlayConfigDetails (1, 2, 48000.0, 256); p.prepareToPlay (48000.0, 256);

@@ -47,6 +47,9 @@ inline void bypassSet (JuicyboiAudioProcessor& p, const char* id, float plain)
 /** Scenario c (0..bypassConfigs-1): v3.2.2 parameters only. */
 inline void bypassConfigure (JuicyboiAudioProcessor& p, int c)
 {
+    // Rev3.5: the Rectifier power section (default ON) did not exist in v3.2.2;
+    // the fixture scenarios run with it OFF. Null-safe so old trees still build.
+    if (auto* prm = p.apvts.getParameter ("rect_power")) prm->setValueNotifyingHost (0.0f);
     switch (c)
     {
         case 0: // Rectifier Red v2, cab on (no IR) + gate
