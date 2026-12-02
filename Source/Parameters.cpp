@@ -311,6 +311,16 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<AudioParameterBool> (pid (PitchSlot::poly), pre + "Pitch Poly", false));
     }
 
+    // Rev3.5 (appended after the PITCH sets): Rectifier power section. New
+    // instances start ON with 6L6 and the Silicon Diode rectifier; states saved
+    // before Rev3.5 are loaded with POWER off (setStateInformation), so old
+    // sessions are bit-identical. Auto-bypassed in Preamp Out. docs/rectifier-power.md
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { id::rectPower, versionHint }, "Rectifier Power Amp", true));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectPowerTubes, versionHint }, "Rectifier Power Tubes",
+                                                        StringArray { "6L6", "EL34" }, 0));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectRectifier, versionHint }, "Rectifier Rect Select",
+                                                        StringArray { "Silicon Diode", "Tube" }, 0));
+
     return layout;
 }
 } // namespace jb::params

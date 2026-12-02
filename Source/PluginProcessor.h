@@ -21,6 +21,7 @@
 #include "dsp/Tuner.h"
 #include "dsp/PitchShifter.h"
 #include "dsp/OutputCeiling.h"
+#include "dsp/RectPower.h"
 
 /** juicyboi — heavy-riff preamp. Two amps, each with its OWN full settings set
     (Rev2.4, docs/per-amp-state.md); `preamp_model` picks the one you hear:
@@ -28,12 +29,16 @@
       Shared input calibration (input_trim) then, per amp:
       PITCH (Rev3.3, docs/pitch-shift.md; base rate, true bypass when off) ->
       Rectifier: [4x: Boost -> Red v1|v2 / Orange cascade -> TMB ->
-                 recovery -> (Red v2) 4x12 load -> GEQ-7] -> Cab (IR + HPF/LPF) -> Gate -> Master
+                 recovery (PI headroom follows supply node C) ->
+                 POWER on (Rev3.5): push-pull 6L6/EL34 + NFB + rectifier sag -> 4x12 load
+                 POWER off: (Red v2) 4x12 load            -> GEQ-7]
+                 -> Cab (IR + HPF/LPF) -> Gate -> Master (-> ceiling while POWER is on)
       5150:      [4x: Boost -> Rhythm|Lead cascade (Pre Gain networks)
                  -> shared TMB -> Post Gain -> power section -> GEQ-7] ->
                  Presence/Resonance + 4x12 load -> Cab (IR + HPF/LPF) -> Gate   (no Master)
     Preamp Out (global `preamp_out`) skips cab IR, Red v2 / 5150 speaker-load
-    modelling, and 5150 Presence/Resonance (power-amp NFB). Preamp stages,
+    modelling, the Rectifier power section (Rev3.5) and 5150 Presence/Resonance
+    (power-amp NFB). Preamp stages,
     tone stacks, boosts, post EQ, gate, Rectifier recovery, 5150 Post Gain /
     Power5150 and the Rectifier Master stay. A 25 ms crossfade makes the
     switch click-free. The two amp outputs crossfade (30 ms) after their
@@ -132,6 +137,12 @@ public:
     static constexpr float preampOutGain = 1.0f;
     /** Click-free Full Amp <-> Preamp Out fade. */
     static constexpr float preampOutFadeSeconds = 0.025f;
+    /** Rev3.5 Rectifier power section: click-free POWER / tube / rectifier switching. */
+    static constexpr float rectPowerFadeSeconds = 0.025f;
+    /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
+    jb::dsp::RectPowerVoicing rectPowerVoicing {};
+    /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */
+    const jb::dsp::RectPower& getRectPower() const noexcept { return rectPower; }
 
     /** Rev3 test hook: run every solved cascade every sample (Rev2.x "always
         warm" behaviour) so switching tests can compare against independently
@@ -194,6 +205,9 @@ private:
     std::atomic<float>* pTunerOn = nullptr;   // Rev3.2
     std::atomic<float>* pTunerRef = nullptr;
     std::array<std::array<std::atomic<float>*, jb::params::numPitchSlots>, 2> pPitch {}; // Rev3.3
+    std::atomic<float>* pRectPower = nullptr;    // Rev3.5 power section
+    std::atomic<float>* pRectTubes = nullptr;
+    std::atomic<float>* pRectRectifier = nullptr;
     float p5 (jb::params::AmpSlot s) const noexcept { return p5150[(size_t) s]->load(); }
     juce::AudioParameterBool* bypassParam = nullptr;
     int baseLatency = 0;
@@ -211,7 +225,9 @@ private:
     bool riffARunning = false, riffAv1Running = false, riffBRunning = false, lead5Running = false, rhythm5Running = false;
     jb::dsp::ToneStack tone;
     jb::dsp::RecoveryStage rectRecovery; // post-TMB recovery gain (Rev2.2)
-    jb::dsp::SpeakerLoad rectSpeaker; // Red v2 power-amp / 4x12 low end (Rev2.3)
+    jb::dsp::SpeakerLoad rectSpeaker; // Red v2 power-amp / 4x12 low end (Rev2.3), POWER off
+    jb::dsp::RectPower rectPower;     // Rev3.5 power section + supply + 4x12 load, POWER on
+    bool rectPowerRunning = false;
     float recoveryRed = 0.0f, recoveryOrange = 0.0f;
     bool odRunning = false, sd1Running = false; // Boost stages processed last frame
     bool od5Running = false, sd15Running = false;
@@ -242,6 +258,8 @@ private:
     juce::SmoothedValue<float> odMix5, odTypeMix5, chMix5, postLead5, postRhythm5; // oversampled rate
     juce::SmoothedValue<float> preampOutMix;   // base rate, cab / 5150 load crossfade
     juce::SmoothedValue<float> preampOutMixOs; // 4x rate, Red v2 SpeakerLoad crossfade
+    juce::SmoothedValue<float> rectPowerMixOs, rectEl34Mix, rectTubeRectMix; // Rev3.5, oversampled rate
+    juce::SmoothedValue<float> rectPowerMix;   // Rev3.5, base rate (output ceiling weight)
 
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> dryDelay { 8192 };
     juce::AudioBuffer<float> dryBuffer, leadBuffer;

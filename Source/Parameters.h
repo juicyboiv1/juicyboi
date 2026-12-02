@@ -80,6 +80,14 @@ namespace id
     inline constexpr const char* pitchTranspose = "pitch_transpose";
     inline constexpr const char* pitchHarmony   = "pitch_harmony";
     inline constexpr const char* pitchPoly      = "pitch_poly";
+    // Rev3.5 (appended, after the PITCH sets): Rectifier power section (amp 0
+    // only; the 5150 keeps its own power stand-in). docs/rectifier-power.md
+    // Fresh instances default to ON / 6L6 / Silicon Diode; sessions saved
+    // before Rev3.5 (no rect_power in the state) load with it OFF, so they stay
+    // bit-identical to Rev3.4.1.
+    inline constexpr const char* rectPower      = "rect_power";       // POWER on/off
+    inline constexpr const char* rectPowerTubes = "rect_power_tubes"; // 0 = 6L6, 1 = EL34
+    inline constexpr const char* rectRectifier  = "rect_rectifier";   // 0 = Silicon Diode, 1 = Tube
 }
 
 /** Parameter ID of the cab HPF or LPF for amp 0 (Rectifier) or 1 (5150). */

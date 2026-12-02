@@ -67,6 +67,9 @@ JuicyboiAudioProcessor::JuicyboiAudioProcessor()
     for (int a = 0; a < 2; ++a)
         for (int s = 0; s < params::numPitchSlots; ++s)
             pPitch[(size_t) a][(size_t) s] = apvts.getRawParameterValue (params::ampPitchId (a, (params::PitchSlot) s));
+    pRectPower     = apvts.getRawParameterValue (params::id::rectPower);
+    pRectTubes     = apvts.getRawParameterValue (params::id::rectPowerTubes);
+    pRectRectifier = apvts.getRawParameterValue (params::id::rectRectifier);
 
     voicingA   = dsp::voicings::riffA();   // Red v2
     voicingAv1 = dsp::voicings::riffAv1(); // Red v1
@@ -152,6 +155,9 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         rs.outGain = voicingA.recoveryOutGain;
         rectRecovery.prepare (osRate, rs);
         rectSpeaker.prepare (osRate, voicingA.speakerLoad); // Rev2.3, Red v2 only
+        // Rev3.5: power section; builds its shared tube tables on first use (message thread)
+        rectPower.prepare (osRate, rectPowerVoicing, dsp::voicings::rectoSpeakerLoad());
+        rectPowerRunning = false;
         recoveryRed = voicingA.recoveryDrive;
         recoveryOrange = voicingB.recoveryDrive;
     }
@@ -190,6 +196,10 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     postRhythm5.reset (osRate, 0.02);
     preampOutMix  .reset (sampleRate, preampOutFadeSeconds);
     preampOutMixOs.reset (osRate, preampOutFadeSeconds);
+    rectPowerMixOs.reset (osRate, rectPowerFadeSeconds);
+    rectPowerMix.reset (sampleRate, rectPowerFadeSeconds);
+    rectEl34Mix.reset (osRate, rectPowerFadeSeconds);
+    rectTubeRectMix.reset (osRate, rectPowerFadeSeconds);
 
     // Snap smoothers to current values so there is no fade-in on load
     inputGain .setCurrentAndTargetValue (taper::inputKnobToGain (pInputTrim->load()));
@@ -211,6 +221,11 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         const auto po = pPreampOut->load() > 0.5f ? 1.0f : 0.0f;
         preampOutMix  .setCurrentAndTargetValue (po);
         preampOutMixOs.setCurrentAndTargetValue (po);
+        const auto pw = pRectPower->load() > 0.5f ? 1.0f : 0.0f;
+        rectPowerMixOs.setCurrentAndTargetValue (pw);
+        rectPowerMix.setCurrentAndTargetValue (pw);
+        rectEl34Mix.setCurrentAndTargetValue (pRectTubes->load() > 0.5f ? 1.0f : 0.0f);
+        rectTubeRectMix.setCurrentAndTargetValue (pRectRectifier->load() > 0.5f ? 1.0f : 0.0f);
     }
 
     lastChannel = -1;
@@ -343,6 +358,15 @@ void JuicyboiAudioProcessor::updateParameters()
     const auto po = pPreampOut->load() > 0.5f ? 1.0f : 0.0f;
     preampOutMix  .setTargetValue (po);
     preampOutMixOs.setTargetValue (po);
+
+    // Rev3.5 Rectifier power section
+    {
+        const auto pw = pRectPower->load() > 0.5f ? 1.0f : 0.0f;
+        rectPowerMixOs.setTargetValue (pw);
+        rectPowerMix.setTargetValue (pw);
+        rectEl34Mix.setTargetValue (pRectTubes->load() > 0.5f ? 1.0f : 0.0f);
+        rectTubeRectMix.setTargetValue (pRectRectifier->load() > 0.5f ? 1.0f : 0.0f);
+    }
 
     tuner.setEnabled (pTunerOn->load() > 0.5f);
     tuner.setReference (pTunerRef->load());
@@ -544,6 +568,17 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             const auto recDrive = recoveryRed + chAmt * (recoveryOrange - recoveryRed);
             const auto spkAmt  = rvAmt * (1.0f - chAmt); // Red v2 share of the Rect output (Rev2.3)
             const auto poOs    = preampOutMixOs.getNextValue(); // 0 = Full Amp, 1 = skip SpeakerLoad
+            // Rev3.5 power section: weight wP; Preamp Out auto-bypasses it (the
+            // real amp's own power section follows the FX return).
+            const auto pwOs    = rectPowerMixOs.getNextValue();
+            const auto el34Amt = rectEl34Mix.getNextValue();
+            const auto tubeRectAmt = rectTubeRectMix.getNextValue();
+            const auto wP      = pwOs * (1.0f - poOs);
+            const bool runPower = rectAudible && (pwOs > 0.0f || rectPowerMixOs.isSmoothing())
+                                  && (poOs < 1.0f || preampOutMixOs.isSmoothing());
+            if (runPower && ! rectPowerRunning) rectPower.reset (el34Amt, tubeRectAmt);
+            rectPowerRunning = runPower;
+            if (runPower) rectPower.beginFrame (el34Amt);
 
             // Boost stages needed this frame (both while a crossfade is running)
             const bool boostAudible = odAmt > 0.0f || odMix.isSmoothing();
@@ -614,7 +649,16 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
 
                 // Passive TMB, then the post-stack recovery gain (both at 4x)
                 const auto rect = tone.process (chAmt >= 1.0f ? b : (chAmt <= 0.0f ? a : a + chAmt * (b - a)), ch);
-                const auto rec  = rectRecovery.process (rect, recDrive, ch);
+                // Rev3.5: with the power section on, the recovery / PI headroom
+                // follows supply node C (sag reaches the phase inverter).
+                float rec;
+                if (wP > 0.0f)
+                {
+                    const auto sc = 1.0f + wP * (rectPower.piHeadroom (ch) - 1.0f);
+                    rec = sc * rectRecovery.process (rect / sc, recDrive, ch);
+                }
+                else
+                    rec = rectRecovery.process (rect, recDrive, ch);
                 // Rev2.3: Red v2 power-amp / 4x12 low-end interaction. Linear,
                 // always running (warm state); weight 0 (Red v1, Orange) passes
                 // `rec` through untouched, so those voices stay bit-identical.
@@ -622,9 +666,18 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 // Full Amp (poOs == 0): exact previous blend, so Red v2 fixtures stay
                 // bit-identical. Preamp Out fades the 4x12 load out (Red v1 / Orange
                 // already pass `rec` through, so they are unaffected).
-                d[i] = poOs <= 0.0f
-                           ? (spkAmt > 0.0f ? rec + spkAmt * (spk - rec) : rec)
-                           : rec + (spkAmt * (1.0f - poOs)) * (spk - rec);
+                auto out = poOs <= 0.0f
+                               ? (spkAmt > 0.0f ? rec + spkAmt * (spk - rec) : rec)
+                               : rec + (spkAmt * (1.0f - poOs)) * (spk - rec);
+                // Rev3.5: power section + its own 4x12 load (replaces the Red v2
+                // bump, so the low end is not counted twice). POWER off and
+                // settled: never entered, bit-identical to Rev3.4.1.
+                if (runPower)
+                {
+                    const auto pw = rectPower.process (rec, ch, el34Amt, tubeRectAmt);
+                    if (wP > 0.0f) out += wP * (pw - out);
+                }
+                d[i] = out;
               }
               if (amp5Audible)
               {
@@ -773,11 +826,15 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
         const auto m  = masterGain.getNextValue();
         const auto bp = bypassMix.getNextValue();
         const auto mix = modelMix.getNextValue();
+        // Rev3.5: while the Rectifier power section is on, its output (after
+        // Master) gets the same ceiling as the 5150. Weight 0 = untouched.
+        const auto cw = rectPowerMix.getNextValue() * (1.0f - preampOutMix.getCurrentValue());
 
         for (int ch = 0; ch < numProc; ++ch)
         {
             auto* d = buffer.getWritePointer (ch, start);
             auto wet = d[i] * m;
+            if (cw > 0.0f) wet += cw * (dsp::OutputCeiling::process (wet) - wet);
             if (mix > 0.0f)
             {
                 const auto alt = leadBuffer.getReadPointer (ch)[i];
@@ -945,6 +1002,16 @@ void JuicyboiAudioProcessor::setStateInformation (const void* data, int sizeInBy
             // v4 (Rev2.4): per-amp settings. Old values go into every amp's set.
             if (loadedVersion < 4)
                 migrateToPerAmp (tree);
+
+            // Rev3.5: sessions saved before the Rectifier power section load with
+            // it OFF (bit-identical to Rev3.4.1); fresh instances default to ON.
+            if (! tree.getChildWithProperty ("id", params::id::rectPower).isValid())
+            {
+                juce::ValueTree child ("PARAM");
+                child.setProperty ("id", params::id::rectPower, nullptr);
+                child.setProperty ("value", 0.0f, nullptr);
+                tree.addChild (child, -1, nullptr);
+            }
 
             // Any parameter the state does not mention gets its default, even
             // when loading over a processor that was changed (pre-model sessions
