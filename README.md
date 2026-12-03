@@ -1,4 +1,4 @@
-# juicyboi — heavy-riff preamp (Rev3, v3.4.1)
+# juicyboi — heavy-riff preamp (Rev3, v3.5.0)
 
 A desktop guitar preamp plugin / standalone app (e.g. guitar DI through a Focusrite
 interface) built with JUCE 9.
@@ -400,6 +400,22 @@ other two knobs, plus four mode buttons, each on its own:
 Off is true bypass after a 15 ms fade, bit-identical to v3.2.2. PITCH latency
 is not reported to the host. See [docs/pitch-shift.md](docs/pitch-shift.md).
 
+## Rectifier power section (Rev3.5)
+
+The Rectifier head has a PWR/OFF, EL34/6L6 and TUBE/DIODE toggle group left of STBY. These
+switch the Dual Rectifier power section, modelled from the schematic:
+
+* 12AX7 phase inverter feeding four push-pull 6L6GC or EL34 tubes (Koren models, sheet bias
+  −51 / −39 V);
+* output transformer with global NFB (R276 47K / R372 4.7K);
+* the amp's own 4x12 load, which replaces the Red v2 bump;
+* supply sag through nodes A/B/C (460 / 454 / 422 V) with a Silicon Diode (default: tight,
+  minimal sag) or 2x 5U4GB Tube rectifier (lower B+, more sag, slower recovery).
+
+Preamp Out bypasses the section automatically. Sessions saved before Rev3.5 load with POWER off
+and sound bit-identical to Rev3.4.1. Values, sources and A/B measurements are in
+`docs/rectifier-power.md`.
+
 ## Cab (IR) section
 
 Two-IR cabinet simulator after tone/presence, before Master.
@@ -496,6 +512,9 @@ until the hiss between palm-mutes is gone. For staccato chugs, use short Hold
 | `pitch_whammy` / `pitch_transpose` / `pitch_harmony` / `pitch_poly` | mode toggles | bool | off / **on** / off / off |
 | `tuner_on`     | Tuner       | bool (on = output muted; appended Rev3.2) | off |
 | `tuner_ref`    | Tuner Reference A | 436 … 445 Hz (appended Rev3.2) | 440 Hz |
+| `rect_power`   | Rectifier Power Amp | bool (appended Rev3.5, last; pre-Rev3.5 sessions load **off**) | **on** |
+| `rect_power_tubes` | Rectifier Power Tubes | 6L6 / EL34 | 6L6 |
+| `rect_rectifier` | Rectifier Rect Select | Silicon Diode / Tube (2x 5U4) | Silicon Diode |
 
 All parameter IDs use version hint 1.
 
@@ -547,6 +566,7 @@ docs/brushed-metal.md      Rev3.3.3 brushed black-metal panels (lifted blacks, s
 docs/hex-grille.md          Rev3.3.3 5150 hexagonal perforated metal grille (amp panels, TUNE, GATE, CAB)
 docs/5150-clicks.md         Rev3.3.4 5150 pops/clicks: causes, evidence, fixes, CPU before/after
 docs/tone-tight.md          Rev3.4 tight, hard-hitting 5150: voicing changes, A/B metrics (60-150 Hz, attack, sub, DC)
+docs/rectifier-power.md     Rev3.5 Rectifier power section: 6L6/EL34, Silicon Diode/Tube sag, NFB per channel, values + sources, A/B results
 docs/tone-fuzz.md           Rev3.4.1 "fuzzy / neck pickup" investigation: shared-cause checks, bisect, 5150 zOpen 47 ohm, player-side checks
   PitchShiftTest.cpp       Rev3.3 PITCH: intervals, toggles, bypass vs v3.2.2, clicks, latency, CPU
   BypassRender.h           renders behind Tests/rev3.2.2-bypass.f32 (captured once from v3.2.2)
