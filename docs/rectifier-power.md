@@ -1,7 +1,12 @@
-# Rev3.5 — Rectifier power section (6L6 / EL34, Silicon Diode / Tube rectifier)
+# Rev3.5 / Rev3.5.1 — Rectifier power section (6L6 / EL34, Modern / Vintage, Silicon Diode)
 
-Applies to the Rectifier amp only (Red v1, Red v2, Orange). The 5150 path is unchanged
-and bit-identical to Rev3.4.1.
+Applies to the Rectifier amp only (Red, Orange). The 5150 path is unchanged and bit-identical
+to Rev3.4.1.
+
+**Rev3.5.1 summary.** The power amp is modelled in the **Silicon Diode** configuration only, and
+exposes the schematic's **Modern** and **Vintage** channel modes. The TUBE/DIODE toggle is gone
+(the Tube rectifier is no longer reachable). The Red **V1/V2** toggle is gone: Red always uses the
+Red v2 voicing.
 
 ## Controls and compatibility
 
@@ -9,30 +14,41 @@ and bit-identical to Rev3.4.1.
 |---|---|---|---|
 | Rectifier Power Amp | `rect_power` | off / on | **on** |
 | Rectifier Power Tubes | `rect_power_tubes` | 6L6 / EL34 | **6L6** |
-| Rectifier Rect Select | `rect_rectifier` | Silicon Diode / Tube | **Silicon Diode** |
+| Rectifier Rect Select (legacy, ignored) | `rect_rectifier` | Silicon Diode / Tube | Silicon Diode |
+| Rectifier Power Amp Mode (Rev3.5.1) | `rect_mode` | Modern / Vintage | **Modern** |
+| Red Voice (legacy, always v2) | `red_voice` | v1 / v2 | v2 |
 
-* The three parameters are appended **after** the PITCH parameters (the end of the list),
-  so the host indices of every earlier parameter are unchanged. They belong to the Rectifier
-  set only; the 5150 keeps its own fixed power section.
-* **Old sessions:** a state without `rect_power` (anything saved before Rev3.5) loads with the
-  power section **OFF** (`setStateInformation` inserts `rect_power = 0` before the defaults
-  pass). With POWER off the output is **bit-identical to Rev3.4.1**. This is proven by
-  `Tests/rect-rev3.4.1-poweroff.f32`, captured once from the Rev3.4.1 build (877eca5) with
-  `tools/rectpower/capture_poweroff.cpp` + `Tests/PowerOffRender.h`. It covers seven scenarios:
-  Red v2 defaults, Red v2 Gain 9 + OD-808, Red v1, Orange + SD-1 + GEQ, Red v2 Preamp Out,
-  Red v2 Gain 10 / cab off, and a restored Rev3.4.1 session (`Tests/rev3.4.1-state-redv2g7.bin`).
-  Max error is 0.
-* **Fresh instances** start with POWER on, 6L6 and Silicon Diode.
-* **Preamp Out** (`preamp_out`, the line-level / effects-return output) bypasses the power section
-  automatically: with Preamp Out engaged, POWER on renders the same as POWER off, bit for bit
-  (RectPowerTest checks this for all three voices). The switches dim on the head in that case.
-* All switches cross-fade over 25 ms (`rectPowerFadeSeconds`), so they are click-free
-  (RectPowerTest section 5, ClickProbe).
-* GUI: a compact PWR/OFF, EL34/6L6 and TUBE/DIODE toggle group on the Rectifier head, left of STBY,
-  with an engraved divider and a narrower Rev3 plate. It has no branding and the panel's existing
-  brushed-metal finish. The group is hidden on the 5150 faceplate, whose layout is unchanged.
-  Tubes and rectifier dim while POWER is off, and all three dim in Preamp Out.
-  Screenshots: `/workspace/juicyboi-shots/rev3.5/rev3.5-*.png`.
+* `rect_power`, `rect_power_tubes` and `rect_rectifier` are appended after the PITCH parameters
+  (Rev3.5.0); `rect_mode` is appended after them (last). Host indices of all earlier parameters
+  are unchanged. They belong to the Rectifier set only.
+* `rect_rectifier` and `red_voice` are **kept so old sessions and host automation still load**, but
+  they are non-automatable, have no control on the head, and are ignored: the rectifier is always
+  the Silicon Diode (a stored Tube choice renders bit-identically to Diode, checked by
+  RectPowerTest) and Red always uses the Red v2 voicing.
+* **Modern** = no power-amp negative feedback (LDR19 off); **Vintage** = NFB on (LDR19 on). See
+  "Modern vs Vintage" below. The schematic's channel LDR table gives RD MDRN / OR MOD and
+  RD VINT / OR NORM; one global switch drives all three voices.
+* **Session migration**
+  * *Rev3.4.1 and older* (no `rect_power` in the state): power section **OFF**. Output is
+    bit-identical to Rev3.4.1 (`Tests/rect-rev3.4.1-poweroff.f32`, captured once from 877eca5 with
+    `tools/rectpower/capture_poweroff.cpp` + `Tests/PowerOffRender.h`; seven scenarios, max error 0).
+    **Exception (intentional change):** a session saved with Red **V1** now renders as Red v2,
+    because V1 is no longer reachable. Six of the seven fixture scenarios (all that were already
+    v2, plus Orange and the restored 3.4.1 session) stay bit-identical; the Red v1 scenario now
+    equals the Red v2 render and differs from Rev3.4.1's v1 (RectPowerTest checks this).
+  * *Rev3.5.0* (power section present, no `rect_mode`): `rect_mode` is set to **Vintage**, so the
+    session sounds exactly as saved (Rev3.5.0 Diode was the NFB-on Vintage path; verified bit-identical).
+    A saved Tube rectifier is ignored (Diode), and a saved Red V1 loads as v2.
+  * *Fresh instances:* POWER on, 6L6, **Modern**.
+* **Preamp Out** bypasses the power section: POWER on renders the same as POWER off, bit for bit.
+  All power switches dim in that case.
+* All switches cross-fade over 25 ms, so they are click-free (RectPowerTest, ClickProbe).
+* **GUI:** the Rectifier head has six evenly spaced 42 px toggles on a 52 px pitch, with their
+  labels: PWR/OFF, EL34/6L6, VINT/MDRN, ON/STBY, 5150/RECT, ORNG/RED, then the pilot lamp. The
+  Rev plate is narrower, there is no divider and no branding. Tubes and mode dim while POWER is off;
+  all three power switches dim in Preamp Out. The group is hidden on the 5150 faceplate, whose
+  layout is unchanged. Screenshots: `/workspace/juicyboi-shots/rev3.5.1/rev3.5.1-*.png`.
+
 
 ## Signal path
 
@@ -77,11 +93,9 @@ Schematic: Mesa/Boogie Dual Rectifier (`Boogie_dualrectifier.pdf`). Page renders
 | Bias F (page 4) | −51 V (6L6) / −39 V (EL34), BIAS SELECT | fixed bias |
 
 **NFB per channel** (LDR table, page 6): LDR19 is ON in OR NORM, OR CLN and RD VINT, and OFF in
-OR MOD and RD MDRN. LDR20 (R276 ∥ 47K, "more feedback") is ON only in OR CLN. Rev3.5 maps
-**Red → RD VINT** (the Red v1/v2 voicings are the Vintage Red per `docs/red-v2-bass.md`) and
-**Orange → OR NORM**. NFB is therefore ON for all three voices.
-`RectPowerVoicing::nfb` keeps an NFB-off (Modern) table available for a future Modern
-switch, but it is not exposed.
+OR MOD and RD MDRN. LDR20 (R276 ∥ 47K, "more feedback") is ON only in OR CLN. Rev3.5.0 used the
+NFB-on (Vintage) path for every voice. Rev3.5.1 exposes both: `rect_mode` Vintage = NFB on,
+Modern = NFB off (the NFB-off table already existed as `RectPowerVoicing::nfb = false`).
 
 ### Tubes (Koren pentode model)
 Source: N. Koren, "Improved vacuum tube models for SPICE simulations", Table 1.
@@ -127,101 +141,149 @@ The averaged (ripple-free) supply model uses:
 * open-circuit e0 = 460 + R_eq·I_idle = 473.9 V;
 * choke + DCR chosen for the sheet's 6 V A→B drop at idle (484.7 Ω);
 * node C as a resistive load for the sheet's 32 V B→C drop;
-* the Tube rectifier adds the 5U4 Child-law drop (table, 512 points).
+* the 5U4 Child-law drop (table, 512 points) is still in the code for reference, but unused since Rev3.5.1.
 
-Idle node A: **6L6 Diode 460 V, 6L6 Tube 441 V, EL34 Diode 448 V, EL34 Tube 419 V.**
+Idle node A with the Silicon Diode: **6L6 460 V, EL34 448 V** (the Rev3.5.0 Tube rectifier gave 441 / 419 V; no longer exposed).
 Sag feeds back into the power stage: node B sets the screen ratio that indexes the table, and
 plates follow it. Sag also reaches the PI / recovery headroom (node C / 422 V).
 
-## Voicing (one free constant)
-`RectPowerVoicing{ nfb = true, drive = 7, makeup = 1 }`.
+## Modern vs Vintage (Rev3.5.1)
 
-* `makeup = 1`: the small-signal mid-band gain is unity. All level change comes from the 4x12
-  bump and compression.
-* `drive`: PI-input volts per unit of recovery output. It stands in for the real amp's
-  Master / FX-loop setting, which the schematic does not fix.
+### What the schematic says
+The channel LDR table (page 6) was re-read row by row for RD MDRN against RD VINT (and OR MOD
+against OR NORM). **Only two LDRs differ:**
 
-Drive sweep 5–16, Red v2 Gain 7, Diode (sweep outputs in `/workspace/rectpower/e*`):
+| LDR | Function | Modern | Vintage |
+|---|---|---|---|
+| LDR19 | power-amp NFB (R276 47K path) | **OFF** | ON |
+| LDR7 | across R354 10K in a shunt branch at the tone-stack output (R283 22K → C7 .003µ → R354 10K → ground) | OFF | ON |
 
-* drive 5–6 is nearly clean (the bump ring-up lengthens the attack metric to 5.6–7.5 ms);
-* drive ≥ 8 closes the palm-mute gaps (−4.4 dB at 8, −1.8 dB at 16, against −6.45 dB off).
+LDR20 is OFF in both. All other rows (1–6, 8–10, 14–16) are identical.
 
-**7** is the compromise: light power-amp compression with open gaps.
+* **LDR19 is modelled:** Modern has no NFB.
+* **LDR7 is NOT modelled.** The shunt branch loads the tone-stack output, so its effect depends on the
+  source impedance of the tone-stack wiper, and the existing tone stack is a solved, unloaded
+  network. The scan topology of that branch is also ambiguous. My estimate is about 1–2 dB of treble
+  difference at most. It is documented here instead of guessed. Modern therefore differs from Vintage
+  by the NFB only.
 
-## Measurements (Red v2 Gain 7, 48 kHz; `juicyboi_rectpowerprobe final 7 1`, `tools/tone/metrics.py`, `tools/rectpower/sagmetrics.py`)
+### Drive matching
+With no NFB the open-loop gain is 21.9 (6L6) / 49.75 (EL34) against closed-loop 7.32 / 9.01.
+At the same `drive`, Modern would be about 3× louder and clip much earlier. The drive is therefore
+matched automatically: `driveModern = driveVintage × closedGain(6L6) / openGain(6L6)` = **2.34**.
+Modern then has the same small-signal level and the same clip point (in input volts) as Vintage,
+with no new free constant (`RectPowerVoicing{ driveVintage = 7, driveModern = 0 (auto), makeup = 1 }`).
+The output normalisation uses each mode's own gain and drive. For EL34 the 6L6 table's
+normalisation is kept for both modes, as before.
 
-POWER off is bit-identical to Rev3.4.1, so the "Rev3.4.1" column is also POWER off.
+### Output impedance and the 4x12 load
+Removing the NFB loses the damping of the speaker resonance:
 
-| metric | Rev3.4.1 / off | **Diode 6L6** | Tube 6L6 | EL34 Diode | EL34 Tube |
+| | Zo | 4x12 bump at 106 Hz |
+|---|---|---|
+| 6L6 Modern | 64.3 Ω | +11.2 dB |
+| 6L6 Vintage | 21.5 Ω | +8.3 dB |
+| EL34 Modern | 42.9 Ω | +10.3 dB |
+| EL34 Vintage | 7.8 Ω | +5 dB |
+
+(Rev3.4.1 / POWER off: +3 dB.) All four tables are built in `prepare()` (about 75–95 ms each, ≈ 0.3 s
+on the message thread) and blended by weight, so the switches stay cross-faded and click-free.
+
+## Voicing
+* `makeup = 1`: the small-signal mid-band gain is unity.
+* `driveVintage = 7`: PI-input volts per unit of recovery output; it stands in for the real amp's
+  Master / FX-loop setting, which the schematic does not fix. Drive sweep 5–16 (Rev3.5.0): 5–6 is
+  nearly clean, ≥ 8 closes the palm-mute gaps; 7 gives light compression with open gaps.
+* `driveModern` is derived (above). A free Modern drive was tried at 2.34, 3.5, 5 and 7: because
+  the output normalisation divides by the drive, a larger drive lowers the peak level a lot (7 gave
+  a 0.178 peak), so matching the clip point was the only choice that needed no extra constant.
+
+## Measurements (Red v2 Gain 7, 48 kHz; `juicyboi_rectpowerprobe <dir> 0 1`, `tools/tone/metrics.py`, `tools/rectpower/sagmetrics.py`)
+
+POWER off is bit-identical to Rev3.4.1, so the "Rev3.4.1 / off" column is also POWER off.
+**Vintage is bit-identical to Rev3.5.0 Diode** (verified with `cmp`).
+
+| metric | Rev3.4.1 / off | Vintage 6L6 (= 3.5.0 Diode) | **Modern 6L6** | Vintage EL34 | Modern EL34 |
 |---|---|---|---|---|---|
-| level dBFS | −14.81 | −12.65 | −13.22 | −12.72 | −13.23 |
-| LF 60–150 Hz dB | −18.69 | **−15.25** | −15.82 | −15.91 | −16.41 |
-| chug hit dBFS | −9.10 | **−7.65** | −8.37 | −8.00 | −8.53 |
-| LF hit (60–150) dBFS | −13.94 | **−10.07** | −10.60 | −10.98 | −11.47 |
-| bite 1.5–4k re total | −17.40 | −19.93 | −19.88 | −18.22 | −18.24 |
-| bite 1.5–4k absolute | −32.22 | −32.58 | −33.10 | −30.95 | −31.47 |
-| crest (compression) dB | 8.25 | **5.79** | 5.85 | 5.99 | 5.96 |
-| attack to 90 % ms | 3.80 | 3.64 | 3.55 | 3.60 | 3.57 |
-| palm gap re peak dB | −6.45 | −5.40 | −5.25 | −5.00 | −4.97 |
-| LF tail −40 dB ms | 25.9 | **21.9** | 22.6 | 24.9 | 17.2 |
-| open-E bloom (sag) dB | −0.19 | **−0.18** | −0.40 | −0.16 | −0.30 |
-| riff droop (chugs 13–15 re 1–3) dB | 0 | −0.021 | −0.039 | −0.020 | −0.045 |
-| supply sag, node A (riff) | — | 32 V | 47 V | 20 V | 25 V |
-| sub < 45 Hz re total | −11.1 | −26.4 | −26.1 | −25.1 | −24.9 |
-| DC mean | −0.044 | 0.000 | 0.000 | 0.000 | 0.000 |
+| level dBFS | −14.81 | −12.65 | −12.16 | −12.72 | −10.37 |
+| LF 60–150 Hz dB | −18.69 | −15.25 | −14.36 | −15.91 | −12.96 |
+| LF 60–150 re total dB | −3.88 | −2.61 | −2.20 | −3.19 | −2.59 |
+| bite 1.5–4k re total dB | −17.40 | −19.93 | **−21.29** | −18.22 | −21.09 |
+| bite 1.5–4k absolute dB | −32.22 | −32.58 | **−33.45** | −30.95 | −31.46 |
+| fizz 6–10k re total dB | −32.03 | −34.10 | −34.67 | −32.59 | −33.91 |
+| attack to 90 % ms | 3.80 | 3.64 | 3.24 | 3.60 | 2.96 |
+| palm gap re peak dB | −6.45 | −5.40 | −4.83 | −5.00 | −2.35 |
+| LF punch (peak/sustain) dB | 3.16 | 4.20 | 4.70 | 3.60 | 4.27 |
+| LF tail −40 dB ms | 25.9 | 21.9 | **34.3** | 24.9 | 29.3 |
+| crest dB | 8.25 | 5.79 | 5.57 | 5.99 | 3.74 |
+| open-E bloom (sag) dB | −0.19 | −0.18 | −0.06 | −0.16 | −0.33 |
+| chug hit dBFS | −9.10 | −7.65 | −7.70 | −8.00 | −7.72 |
+| LF hit dBFS | −13.94 | −10.07 | −8.88 | −10.98 | −7.68 |
+| riff droop dB | 0 | −0.021 | −0.012 | −0.020 | −0.019 |
+| chord sag dB | −0.78 | −0.45 | −0.26 | −0.72 | −0.41 |
+| sub < 45 Hz re total dB | −11.1 | −26.4 | −25.5 | −25.1 | −20.8 |
+| supply sag, node A (riff) | — | 32 V | 34 V | 20 V | 29 V |
+| signal peak (ceiling 0.966) | 0.470 | 0.454 | 0.468 | 0.461 | 0.491 |
 
-Other voices (fullrender, Gain 7, block 128, off → Diode):
+CPU (Linux box, Red v2, 48 kHz, 128-sample blocks): off 17.0 %, Modern 6L6 16.6 %, Vintage 6L6 16.5 %,
+Modern EL34 16.5 %, Vintage EL34 16.3 % of real time. The four-table blend is not measurable
+against run-to-run noise on this box (the numbers are within ±0.5 points). Not measured on the
+Intel Mac Mini.
 
-* **Red v1:** LF 60–150 −27.5 → −21.2 dB; chug hit −12.4 → −10.2 dB; crest 10.2 → 8.8 dB.
-* **Orange:** LF −22.5 → −16.7 dB; chug hit −11.8 → −7.6 dB; crest 10.0 → 6.5 dB.
-* **Red v2 Gain 9, Diode / Tube:** chug hit −7.7 / −8.5 dBFS against −8.5 off.
-
-CPU (this Linux box, Red v2, 48 kHz, 128-sample blocks): off 15.7 %, Diode 16.3 %, Tube 16.4 %,
-EL34 16.7 % of real time. The power section adds about 0.6–1 point, about 4–7 % relative.
-It has not been measured on the Intel Mac Mini.
-
-### Against the tone rule
-* **Low end kept and hitting harder:** 60–150 Hz is +3.4 dB, the LF chug hit is +3.9 dB, and
-  sub-45 Hz mud and DC are removed.
-* **Diode tighter than Tube:**
-  * B+ sag is 32 V against 47 V, and node A idles 19 V higher.
-  * Chugs hit +0.7 dB harder (LF +0.5 dB).
-  * Sag bloom is about half (−0.18 dB against −0.40 dB), and riff droop is about half.
-  * The low-end tail after the last mute is 0.7 ms shorter.
-  * The "attack to 90 %" metric is 0.09 ms *faster* for Tube. That is an artifact: Tube's
-    sag clips the chug peak earlier, so 90 % of a *lower* peak is reached sooner. Its chug
-    peak is 0.7 dB lower.
-* **More compression:** crest 8.25 → 5.79 dB.
-* **Upper-mid bite: NOT met relative to the total.**
-  * Bite re total is −2.5 dB with 6L6 and −0.8 dB with EL34. The physical cause is the 6L6's
-    21.5 Ω closed-loop Zo, which gives a +8.3 dB 4x12 bump against Rev3.4.1's +3 dB.
-  * Absolute bite at the same Master is −0.4 dB with 6L6 and +1.3 dB with EL34.
-  * Raising bite would need either a datasheet HF term for the V30 voice coil, which Celestion
-    does not publish (the guitar-speaker tables have no Le), or a non-physical EQ. Neither was added.
+### Does Modern restore the 1.5–4 kHz bite? **No.**
+* Modern 6L6 bite is **lower**: −21.29 dB re total (Vintage −19.93) and −33.45 dB absolute
+  (Vintage −32.58, Rev3.4.1 −32.22), about 0.9 dB below Vintage and 1.2 dB below Rev3.4.1.
+* EL34 Modern has more absolute bite than 6L6 (−31.46 dB, 0.76 dB above Rev3.4.1) but its
+  relative bite is lower than EL34 Vintage (−21.09 against −18.22 dB).
+* Cause: without NFB, Zo rises from 21.5 to 64.3 Ω (6L6), so the 4x12 bump grows from +8.3 to
+  +11.2 dB at 106 Hz and the low end takes a bigger share of the total.
+* What Modern does give: more low end (+0.9 dB at 60–150 Hz over Vintage, +4.3 dB over Rev3.4.1,
+  and LF hit +1.2 dB over Vintage), more compression (crest 5.57 dB), faster attack, a looser
+  open-E bloom, and fewer palm-mute gaps. A longer tail is the price: **34 ms against 22 ms**
+  (6L6), the lost damping of the speaker resonance. EL34 Modern is about 2.3 dB louder than 6L6
+  Modern, with a crest of only 3.7 dB.
+* Raising bite would need either a datasheet HF term for the V30 voice coil (Celestion does not
+  publish one for guitar speakers) or a non-physical EQ. Neither was added. LDR7, which is the
+  one other Modern/Vintage difference and sits on the tone stack, might change the treble by
+  about 1–2 dB, but its direction is not established from the scan, so it was not applied.
 
 ## Not modelled (caveats)
+* **LDR7** (Modern / Vintage tone-stack shunt), described above.
 * SPONGY/BOLD primary switch, blocking distortion / bias shift, the C81 31 Hz NFB shelf, and the
   PI HF caps (C1/C2 120p, C3 75p).
-* Orange Presence (C52 .1µ + 26K), LDR20 "more feedback" (OR CLN) and LDR7.
-* Red Modern / Orange Modern (NFB off): not exposed; all voices use the NFB-on table.
+* Orange Presence (C52 .1µ + 26K) and LDR20 "more feedback" (OR CLN).
+* The Tube rectifier is no longer reachable (the supply code remains in the source, unused).
+* A single `rect_mode` switch drives all voices (Orange Normal/Modern, Red Vintage/Modern).
+* Red V1 is no longer reachable; old V1 sessions load as v2. `Tests/rect-rev3.4.1-poweroff.f32`
+  still contains the V1 scenario as captured; it is checked against the v2 render instead.
 * Preamp-cascade B+ does not follow the sag; only the recovery / PI headroom follows node C.
 * Ripple, mains frequency (fixed at 60 Hz) and transformer regulation are folded into R_eq.
-* `drive` is a voicing constant, not a schematic value.
+* The drive is a voicing constant, not a schematic value.
+* Switching Modern/Vintage changes the output level by the amounts in the table (about +0.5 dB
+  6L6, +2.3 dB EL34) as well as the tone.
 
 ## Tests and tools
 * `Tests/RectPowerTest.cpp` (in `juicyboi_smoketest`) covers:
-  * parameter order and defaults;
-  * the power-off fixture;
-  * Rev3.4.1 session → OFF, and Rev3.5 sessions restoring as saved;
-  * Preamp Out bypass (3 voices);
-  * Tube idle below Diode and Tube sag > 1.2× Diode;
-  * hot input at max settings staying ≤ 0.966;
-  * click-free toggles;
+  * parameter order, defaults (Modern, Diode) and non-automatable legacy parameters;
+  * the power-off fixture, three ways: with the legacy-v1 test hook all seven scenarios equal the fixture;
+    as shipped, every scenario except Red v1 equals it; Red v1 renders as Red v2;
+  * Rev3.4.1 session → OFF; Rev3.5.1 sessions restore as saved; a synthesised Rev3.5.0 state
+    loads as Vintage;
+  * Preamp Out bypass (Red and Orange);
+  * Modern ≠ Vintage, Modern Zo > 2× Vintage Zo;
+  * diode idles at 460 V and sags; a stored Tube rectifier is ignored;
+  * hot input at max settings staying ≤ 0.966 over tube × voice × mode;
+  * click-free `rect_power`, `rect_power_tubes` and `rect_mode` toggles;
   * 256 vs 64 block invariance.
-* Legacy fixture tests (PreampModel, Resonance, ToneStack, PreampOut, PITCH bypass, LeadFixture)
-  pin POWER off, since they describe pre-Rev3.5 sound.
-* `juicyboi_rectpowerprobe <outdir> <drive> <makeup> [gain voice channel cab]` renders and
-  prints the supply readout. `juicyboi_rectpowerprobe cpu` measures CPU.
-* `tools/rectpower/rectpower_dump.cpp` prints tables and equilibria.
-  `tools/rectpower/sagmetrics.py` gives the hit, droop and sag metrics.
-* ClickProbe (`juicyboi_clickprobe all`): OK (0 flagged), and 0 allocations in processBlock.
+* `JuicyboiAudioProcessor::legacyRedVoice` is a **test hook only** (set at the start of the
+  smoke test) that lets the older Red v1 fixture tests keep exercising v1; it is off in the plugin.
+* `EditorTest`: no `red_voice` control on the head; the six toggles are the same width, within
+  1 px of an even pitch, right of the Rev plate and left of the knobs; dimming; hidden on the 5150.
+* `juicyboi_rectpowerprobe <outdir> <modern-drive|0=auto> <makeup> [gain voice channel cab]` renders
+  off / mod / vint / el34mod / el34vint and prints the supply readout. `juicyboi_rectpowerprobe cpu`
+  measures CPU. `FullRender` has rp7/rp9/rv1/org × off/mod/vint configs.
+* `tools/rectpower/rectpower_dump.cpp` prints tables and equilibria; `tools/rectpower/sagmetrics.py`
+  gives the hit, droop and sag metrics.
+* ClickProbe (`juicyboi_clickprobe all`): OK (0 flagged), 0 allocations in processBlock. It runs
+  with the default (POWER off in its configs) state; the power switches are covered by
+  RectPowerTest's click-free toggle tests.

@@ -35,14 +35,19 @@
   Orange with cab off are bit-identical in Preamp Out; Red v2 and 5150 differ;
   cab / Presence / Resonance are silent in Preamp Out; the 25 ms switch is
   click-free; old sessions load as Full Amp; default RMS/peak is printed.
-- `RectPowerTest.cpp` (Rev3.5): `rect_power` / `rect_power_tubes` / `rect_rectifier` are
-  appended last (ON / 6L6 / Silicon Diode). With POWER off, Rectifier renders are bit-identical
-  to `rect-rev3.4.1-poweroff.f32`, which was captured once from 877eca5 via `PowerOffRender.h`
-  and `tools/rectpower/capture_poweroff.cpp`, kept for re-capture against old trees only.
-  A Rev3.4.1 session (`rev3.4.1-state-redv2g7.bin`) loads OFF. Preamp Out bypasses the section.
-  The Tube rectifier sags more than the Diode. Output stays at or under the 0.966 ceiling.
-  The switches are click-free and block-size invariant. Legacy fixture tests set
-  `rect_power` off.
+- `RectPowerTest.cpp` (Rev3.5 / Rev3.5.1): `rect_power` / `rect_power_tubes` / `rect_rectifier` /
+  `rect_mode` are appended last (ON / 6L6 / Silicon Diode, ignored / Modern). With POWER off,
+  Rectifier renders are bit-identical to `rect-rev3.4.1-poweroff.f32` (captured once from 877eca5
+  via `PowerOffRender.h` and `tools/rectpower/capture_poweroff.cpp`; kept for re-capture against
+  old trees only), except that Red v1 now renders as Red v2 (with the test hook all seven
+  scenarios match). A Rev3.4.1 session loads OFF; a synthesised Rev3.5.0 state loads Vintage.
+  Preamp Out bypasses the section. Modern differs from Vintage and has more than twice the
+  output impedance. A stored Tube rectifier is ignored. Output stays at or under the 0.966
+  ceiling. The switches are click-free and block-size invariant.
+  `JuicyboiAudioProcessor::legacyRedVoice` (set in `SmokeTest.cpp`) is a test-only hook so the
+  older Red v1 fixture tests still run; legacy fixture tests also set `rect_power` off.
+- `EditorTest.cpp`: the Rectifier head has no `red_voice` control and its six toggles are evenly
+  spaced; dimming, and hidden on the 5150.
 - Capture code was removed again. Do not regenerate fixtures from later
   feature code to bless a failure.
 

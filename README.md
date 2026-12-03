@@ -1,4 +1,4 @@
-# juicyboi — heavy-riff preamp (Rev3, v3.5.0)
+# juicyboi — heavy-riff preamp (Rev3, v3.5.1)
 
 A desktop guitar preamp plugin / standalone app (e.g. guitar DI through a Focusrite
 interface) built with JUCE 9.
@@ -211,7 +211,7 @@ marks.
 
 | Faceplate | Toggles (left → right) | Knobs (left → right) |
 |-----------|------------------------|----------------------|
-| **Rectifier** (blonde grille, *Rev2* plate) | Standby (ON / STBY = `bypass`), Model (RECT / 5150), Channel (RED / ORNG), Voice (V1 / V2, dimmed on Orange) | Gain, Bass, Mid, Treble, Presence, Master |
+| **Rectifier** (blonde grille, *Rev2* plate) | Power (PWR / OFF), Tubes (EL34 / 6L6), Mode (VINT / MDRN), Standby (ON / STBY = `bypass`), Model (RECT / 5150), Channel (ORNG / RED); no Voice toggle since Rev3.5.1 | Gain, Bass, Mid, Treble, Presence, Master |
 | **5150** (all-black, dark grille, *Rev2 · 5150* plate) | Standby, Model, Channel (RHY / LEAD), Bright and Crunch (Rhythm only, dimmed on Lead) | Rhy Pre, Lead Pre, Low, Mid, High, Rhy Post, Lead Post, Resonance, Presence |
 
 The **Model** toggle is the `preamp_model` parameter, so this is still one
@@ -400,21 +400,26 @@ other two knobs, plus four mode buttons, each on its own:
 Off is true bypass after a 15 ms fade, bit-identical to v3.2.2. PITCH latency
 is not reported to the host. See [docs/pitch-shift.md](docs/pitch-shift.md).
 
-## Rectifier power section (Rev3.5)
+## Rectifier power section (Rev3.5 / Rev3.5.1)
 
-The Rectifier head has a PWR/OFF, EL34/6L6 and TUBE/DIODE toggle group left of STBY. These
-switch the Dual Rectifier power section, modelled from the schematic:
+The Rectifier head has six evenly spaced toggles: PWR/OFF, EL34/6L6, VINT/MDRN, ON/STBY,
+5150/RECT and ORNG/RED. The first three switch the Dual Rectifier power section, modelled from the schematic:
 
 * 12AX7 phase inverter feeding four push-pull 6L6GC or EL34 tubes (Koren models, sheet bias
   −51 / −39 V);
-* output transformer with global NFB (R276 47K / R372 4.7K);
+* output transformer with optional global NFB (R276 47K / R372 4.7K): **VINT** = NFB on,
+  **MDRN** (default) = NFB off (the schematic's Modern channel mode, LDR19 off). Modern has a
+  higher output impedance, so the 4x12 low-end bump is bigger and the tail longer. It does *not*
+  add 1.5–4 kHz bite; see the doc for measurements;
 * the amp's own 4x12 load, which replaces the Red v2 bump;
-* supply sag through nodes A/B/C (460 / 454 / 422 V) with a Silicon Diode (default: tight,
-  minimal sag) or 2x 5U4GB Tube rectifier (lower B+, more sag, slower recovery).
+* supply sag through nodes A/B/C (460 / 454 / 422 V) with the **Silicon Diode** rectifier (the
+  only one; Rev3.5.0's Tube option was removed in Rev3.5.1).
 
-Preamp Out bypasses the section automatically. Sessions saved before Rev3.5 load with POWER off
-and sound bit-identical to Rev3.4.1. Values, sources and A/B measurements are in
-`docs/rectifier-power.md`.
+Red always uses the Red v2 voicing (the V1/V2 toggle was removed in Rev3.5.1). Preamp Out
+bypasses the section automatically. Sessions saved before Rev3.5 load with POWER off and sound
+bit-identical to Rev3.4.1, except that a saved Red V1 now loads as v2. Rev3.5.0 sessions load as
+Vintage, as saved. The schematic's other Modern/Vintage difference (LDR7, a tone-stack shunt) is
+documented but not modelled. Values, sources and A/B measurements are in `docs/rectifier-power.md`.
 
 ## Cab (IR) section
 
@@ -480,7 +485,7 @@ until the hiss between palm-mutes is gone. For staccato chugs, use short Hold
 | `od_tone`      | Boost Tone  | 0 … 10           | 5       |
 | `od_level`     | Boost Level | 0 … 10 (3.6 dB/number, 6.67 = 0 dB) | 6.67 = 20/3 (= 0 dB) |
 | `channel`      | Channel     | Red / Orange     | Red     |
-| `red_voice`    | Red Voice   | v1 / v2          | v2      |
+| `red_voice`    | Red Voice (legacy; ignored since Rev3.5.1, always v2) | v1 / v2 | v2 |
 | `preamp_model` | Preamp Model | Rectifier / 5150-inspired Lead | Rectifier |
 | `lead_presence` | Output Presence (5150) | 0 … 10, reference-relative | 0 |
 | `lead_resonance` | Output Resonance (5150) | 0 … 10 (VR8 0 Ω … 1 MΩ) | 0 |
@@ -514,7 +519,8 @@ until the hiss between palm-mutes is gone. For staccato chugs, use short Hold
 | `tuner_ref`    | Tuner Reference A | 436 … 445 Hz (appended Rev3.2) | 440 Hz |
 | `rect_power`   | Rectifier Power Amp | bool (appended Rev3.5, last; pre-Rev3.5 sessions load **off**) | **on** |
 | `rect_power_tubes` | Rectifier Power Tubes | 6L6 / EL34 | 6L6 |
-| `rect_rectifier` | Rectifier Rect Select | Silicon Diode / Tube (2x 5U4) | Silicon Diode |
+| `rect_rectifier` | Rectifier Rect Select (legacy; ignored since Rev3.5.1, always Silicon Diode) | Silicon Diode / Tube | Silicon Diode |
+| `rect_mode` | Rectifier Power Amp Mode | Modern / Vintage (appended Rev3.5.1, last; Rev3.5.0 sessions load **Vintage**) | **Modern** |
 
 All parameter IDs use version hint 1.
 
@@ -566,7 +572,7 @@ docs/brushed-metal.md      Rev3.3.3 brushed black-metal panels (lifted blacks, s
 docs/hex-grille.md          Rev3.3.3 5150 hexagonal perforated metal grille (amp panels, TUNE, GATE, CAB)
 docs/5150-clicks.md         Rev3.3.4 5150 pops/clicks: causes, evidence, fixes, CPU before/after
 docs/tone-tight.md          Rev3.4 tight, hard-hitting 5150: voicing changes, A/B metrics (60-150 Hz, attack, sub, DC)
-docs/rectifier-power.md     Rev3.5 Rectifier power section: 6L6/EL34, Silicon Diode/Tube sag, NFB per channel, values + sources, A/B results
+docs/rectifier-power.md     Rev3.5/3.5.1 Rectifier power section: 6L6/EL34, Modern/Vintage (NFB), Silicon Diode sag, values + sources, A/B results
 docs/tone-fuzz.md           Rev3.4.1 "fuzzy / neck pickup" investigation: shared-cause checks, bisect, 5150 zOpen 47 ohm, player-side checks
   PitchShiftTest.cpp       Rev3.3 PITCH: intervals, toggles, bypass vs v3.2.2, clicks, latency, CPU
   BypassRender.h           renders behind Tests/rev3.2.2-bypass.f32 (captured once from v3.2.2)
