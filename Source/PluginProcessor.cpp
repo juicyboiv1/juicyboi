@@ -69,7 +69,7 @@ JuicyboiAudioProcessor::JuicyboiAudioProcessor()
             pPitch[(size_t) a][(size_t) s] = apvts.getRawParameterValue (params::ampPitchId (a, (params::PitchSlot) s));
     pRectPower     = apvts.getRawParameterValue (params::id::rectPower);
     pRectTubes     = apvts.getRawParameterValue (params::id::rectPowerTubes);
-    pRectRectifier = apvts.getRawParameterValue (params::id::rectRectifier);
+    pRectMode      = apvts.getRawParameterValue (params::id::rectMode);
 
     voicingA   = dsp::voicings::riffA();   // Red v2
     voicingAv1 = dsp::voicings::riffAv1(); // Red v1
@@ -199,7 +199,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     rectPowerMixOs.reset (osRate, rectPowerFadeSeconds);
     rectPowerMix.reset (sampleRate, rectPowerFadeSeconds);
     rectEl34Mix.reset (osRate, rectPowerFadeSeconds);
-    rectTubeRectMix.reset (osRate, rectPowerFadeSeconds);
+    rectVintageMix.reset (osRate, rectPowerFadeSeconds);
 
     // Snap smoothers to current values so there is no fade-in on load
     inputGain .setCurrentAndTargetValue (taper::inputKnobToGain (pInputTrim->load()));
@@ -208,7 +208,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     odMix     .setCurrentAndTargetValue (pOdEnable->load() > 0.5f ? 1.0f : 0.0f);
     odTypeMix .setCurrentAndTargetValue (pOdType->load() > 0.5f ? 1.0f : 0.0f); // 1 = SD-1
     channelMix.setCurrentAndTargetValue (pChannel->load() > 0.5f ? 1.0f : 0.0f);
-    redVoiceMix.setCurrentAndTargetValue (pRedVoice->load() > 0.5f ? 1.0f : 0.0f);
+    redVoiceMix.setCurrentAndTargetValue (redVoiceTarget());
     {
         using S = params::AmpSlot;
         odMix5    .setCurrentAndTargetValue (p5 (S::odEnable) > 0.5f ? 1.0f : 0.0f);
@@ -225,7 +225,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         rectPowerMixOs.setCurrentAndTargetValue (pw);
         rectPowerMix.setCurrentAndTargetValue (pw);
         rectEl34Mix.setCurrentAndTargetValue (pRectTubes->load() > 0.5f ? 1.0f : 0.0f);
-        rectTubeRectMix.setCurrentAndTargetValue (pRectRectifier->load() > 0.5f ? 1.0f : 0.0f);
+        rectVintageMix.setCurrentAndTargetValue (pRectMode->load() > 0.5f ? 1.0f : 0.0f);
     }
 
     lastChannel = -1;
@@ -292,7 +292,7 @@ void JuicyboiAudioProcessor::updateParameters()
 
     const auto ch = pChannel->load() > 0.5f ? 1 : 0;
     channelMix.setTargetValue ((float) ch);
-    redVoiceMix.setTargetValue (pRedVoice->load() > 0.5f ? 1.0f : 0.0f); // 1 = v2
+    redVoiceMix.setTargetValue (redVoiceTarget()); // 1 = v2 (always, Rev3.5.1)
 
     // Boost Drive/Tone/Level are targets; the stages smooth them per sample.
     const auto odDrive01 = pOdDrive->load() / 10.0f;
@@ -365,7 +365,7 @@ void JuicyboiAudioProcessor::updateParameters()
         rectPowerMixOs.setTargetValue (pw);
         rectPowerMix.setTargetValue (pw);
         rectEl34Mix.setTargetValue (pRectTubes->load() > 0.5f ? 1.0f : 0.0f);
-        rectTubeRectMix.setTargetValue (pRectRectifier->load() > 0.5f ? 1.0f : 0.0f);
+        rectVintageMix.setTargetValue (pRectMode->load() > 0.5f ? 1.0f : 0.0f);
     }
 
     tuner.setEnabled (pTunerOn->load() > 0.5f);
@@ -572,13 +572,13 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             // real amp's own power section follows the FX return).
             const auto pwOs    = rectPowerMixOs.getNextValue();
             const auto el34Amt = rectEl34Mix.getNextValue();
-            const auto tubeRectAmt = rectTubeRectMix.getNextValue();
+            const auto vintageAmt = rectVintageMix.getNextValue();
             const auto wP      = pwOs * (1.0f - poOs);
             const bool runPower = rectAudible && (pwOs > 0.0f || rectPowerMixOs.isSmoothing())
                                   && (poOs < 1.0f || preampOutMixOs.isSmoothing());
-            if (runPower && ! rectPowerRunning) rectPower.reset (el34Amt, tubeRectAmt);
+            if (runPower && ! rectPowerRunning) rectPower.reset (el34Amt, vintageAmt);
             rectPowerRunning = runPower;
-            if (runPower) rectPower.beginFrame (el34Amt);
+            if (runPower) rectPower.beginFrame (el34Amt, vintageAmt);
 
             // Boost stages needed this frame (both while a crossfade is running)
             const bool boostAudible = odAmt > 0.0f || odMix.isSmoothing();
@@ -674,7 +674,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 // settled: never entered, bit-identical to Rev3.4.1.
                 if (runPower)
                 {
-                    const auto pw = rectPower.process (rec, ch, el34Amt, tubeRectAmt);
+                    const auto pw = rectPower.process (rec, ch, el34Amt, vintageAmt);
                     if (wP > 0.0f) out += wP * (pw - out);
                 }
                 d[i] = out;
@@ -1005,11 +1005,24 @@ void JuicyboiAudioProcessor::setStateInformation (const void* data, int sizeInBy
 
             // Rev3.5: sessions saved before the Rectifier power section load with
             // it OFF (bit-identical to Rev3.4.1); fresh instances default to ON.
-            if (! tree.getChildWithProperty ("id", params::id::rectPower).isValid())
+            const bool rectPowerWasInState = tree.getChildWithProperty ("id", params::id::rectPower).isValid();
+            if (! rectPowerWasInState)
             {
                 juce::ValueTree child ("PARAM");
                 child.setProperty ("id", params::id::rectPower, nullptr);
                 child.setProperty ("value", 0.0f, nullptr);
+                tree.addChild (child, -1, nullptr);
+            }
+
+            // Rev3.5.1: Rev3.5.0 sessions (power section present, no rect_mode) were
+            // saved with the global NFB, so they load as Vintage and sound as saved
+            // (Tube rect_rectifier is ignored: the rectifier is the Silicon Diode).
+            // Sessions before Rev3.5 have POWER off, where the mode is inaudible.
+            if (! tree.getChildWithProperty ("id", params::id::rectMode).isValid())
+            {
+                juce::ValueTree child ("PARAM");
+                child.setProperty ("id", params::id::rectMode, nullptr);
+                child.setProperty ("value", rectPowerWasInState ? 1.0f : 0.0f, nullptr);
                 tree.addChild (child, -1, nullptr);
             }
 

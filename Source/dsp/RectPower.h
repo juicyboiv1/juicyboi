@@ -11,9 +11,11 @@
 namespace jb::dsp
 {
 /** Rev3.5 Rectifier power section: phase inverter -> 4x push-pull pentodes
-    (6L6GC or EL34) -> output transformer, with global negative feedback, and a
-    power-supply sag model with a Silicon Diode / Tube (2x 5U4GB) rectifier
-    switch. Values and sources: docs/rectifier-power.md.
+    (6L6GC or EL34) -> output transformer, with global negative feedback (Vintage,
+    LDR19 ON) or without (Modern, LDR19 OFF; Rev3.5.1), and a power-supply sag model.
+    The rectifier is the Silicon Diode (the 5U4 tube-rectifier model is kept in
+    RectSupply for the docs / probes but not exposed from Rev3.5.1).
+    Values and sources: docs/rectifier-power.md.
 
     Dual Rectifier power-amp sheet: PI V5A/V5B 12AX7 long-tailed pair (plate loads
     R281 82K / R104 "90K", tail R341 470 + R353 10K + R372 4.7K), C31/C32 .047u into
@@ -222,13 +224,18 @@ inline const Table& table (int tube, bool nfb)
 /** Per-voice power-section settings (ChannelVoicing::power). */
 struct RectPowerVoicing
 {
-    bool  nfb = true;        // LDR19 ON (Red Vintage, Orange Normal)
-    // PI input volts per unit of recovery output (the fixed Master/loop setting).
-    // 7: a hard chug drives the output stage ~1-2 dB into the rails (light power-
-    // amp compression) while the palm-mute gaps stay open (docs/rectifier-power.md
-    // drive sweep 5..16).
-    float drive = 7.0f;
-    float makeup = 1.0f;     // level after the 1 / (closed-loop gain x drive) normalisation
+    // PI input volts per unit of recovery output (the fixed Master/loop setting),
+    // one value per power-amp mode:
+    //   Vintage (LDR19 ON, global NFB): 7. A hard chug drives the output stage ~1-2 dB
+    //     into the rails (light compression) while the palm-mute gaps stay open.
+    //   Modern (LDR19 OFF, no NFB): 0 = automatic, driveVintage x closed-loop gain /
+    //     open-loop gain (6L6), so Modern has the same small-signal level and the same
+    //     clip point in input volts as Vintage and differs only by what removing the
+    //     NFB changes (sharper knee, 3x higher output impedance, bigger 4x12 bump).
+    //     A positive value overrides it (sweep tool only).
+    float driveVintage = 7.0f;
+    float driveModern = 0.0f;
+    float makeup = 1.0f;     // level after the 1 / (gain x drive) normalisation
 };
 
 /** Averaged power supply A/B/C with a Silicon / Tube rectifier blend. */
@@ -333,37 +340,47 @@ public:
     {
         voicing = v;
         fs = fsOs;
-        tabs[0] = &rectpower::table (0, v.nfb);
-        tabs[1] = &rectpower::table (1, v.nfb);
-        // the 6L6 supply calibration is the factory one (schematic voltages)
-        supply.prepare (fsOs, cir, tabs[0]->idlePlateA, tabs[0]->idleScreenA);
+        for (int m = 0; m < 2; ++m)          // m: 0 Modern (no NFB), 1 Vintage (NFB)
+            for (int t = 0; t < 2; ++t)      // t: 0 6L6, 1 EL34
+                tabs[m][t] = &rectpower::table (t, m == 1);
+        // the 6L6 supply calibration is the factory one (schematic voltages); idle
+        // currents are the same for both modes (y(0) = 0)
+        supply.prepare (fsOs, cir, tabs[1][0]->idlePlateA, tabs[1][0]->idleScreenA);
         for (int t = 0; t < 2; ++t)
             for (int r = 0; r < 2; ++r)
-                eq[t][r] = supply.equilibrium (tabs[t]->idlePlateA, tabs[t]->idleScreenA, (double) r);
-        outScale = (float) (1.0 / (tabs[0]->closedGain * (double) v.drive)) * v.makeup;
+                eq[t][r] = supply.equilibrium (tabs[1][t]->idlePlateA, tabs[1][t]->idleScreenA, (double) r);
+        // Small-signal output level matched between modes (6L6 table for both tubes, as
+        // before): outScale = makeup / (gain x drive).
+        drive[1] = v.driveVintage;
+        drive[0] = v.driveModern > 0.0f ? v.driveModern
+                                        : (float) ((double) v.driveVintage * tabs[1][0]->closedGain / tabs[0][0]->closedGain);
+        outScale[1] = (float) (1.0 / (tabs[1][0]->closedGain * (double) v.driveVintage)) * v.makeup;
+        outScale[0] = (float) (1.0 / (tabs[0][0]->closedGain * (double) drive[0])) * v.makeup;
         coupling.setup (OnePole::Type::highPass, cir.couplingHpHz, fsOs);
         spkBase = speaker;
-        zNow = zTarget = tabs[0]->zClosed;
+        zNow = zTarget = tabs[0][0]->zClosed;
         load.prepare (fsOs, withZ (zNow));
         reset (0.0f, 0.0f);
     }
 
-    /** Back to idle (supply at its steady state for the given tube / rectifier). */
-    void reset (float el34Amt, float tubeRectAmt) noexcept
+    /** Back to idle (supply at its steady state, diode rectifier, for the given tube / mode). */
+    void reset (float el34Amt, float vintageAmt) noexcept
     {
-        const auto t = el34Amt > 0.5f ? 1 : 0, r = tubeRectAmt > 0.5f ? 1 : 0;
-        supply.reset (eq[t][r]);
+        const auto t = el34Amt > 0.5f ? 1 : 0, m = vintageAmt > 0.5f ? 1 : 0;
+        supply.reset (eq[t][0]);
         coupling.reset();
         load.reset();
-        zNow = zTarget = tabs[(size_t) t]->zClosed;
+        zNow = zTarget = tabs[m][t]->zClosed;
         load.setParams (fs, withZ (zNow));
         counter = 0;
     }
 
-    /** Once per oversampled frame: slews the output impedance with the tube blend. */
-    void beginFrame (float el34Amt) noexcept
+    /** Once per oversampled frame: slews the output impedance with the tube / mode blend. */
+    void beginFrame (float el34Amt, float vintageAmt) noexcept
     {
-        zTarget = tabs[0]->zClosed + (double) el34Amt * (tabs[1]->zClosed - tabs[0]->zClosed);
+        const auto z0 = tabs[0][0]->zClosed + (double) el34Amt * (tabs[0][1]->zClosed - tabs[0][0]->zClosed);
+        const auto z1 = tabs[1][0]->zClosed + (double) el34Amt * (tabs[1][1]->zClosed - tabs[1][0]->zClosed);
+        zTarget = z0 + (double) vintageAmt * (z1 - z0);
         if (++counter < 32) return;
         counter = 0;
         if (std::abs (zNow - zTarget) > 1.0e-6)
@@ -377,8 +394,10 @@ public:
     /** Phase-inverter / recovery headroom from node C (1 = idle diode). */
     float piHeadroom (int ch) const noexcept { return (float) (supply.nodes (ch).c / cir.vC0); }
 
-    /** x = recovery-stage output. Returns the 8-ohm tap signal (normalised) into the 4x12 load. */
-    inline float process (float x, int ch, float el34Amt, float tubeRectAmt) noexcept
+    /** x = recovery-stage output. Returns the 8-ohm tap signal (normalised) into the 4x12 load.
+        el34Amt: 0 = 6L6, 1 = EL34; vintageAmt: 0 = Modern (no NFB), 1 = Vintage (NFB).
+        The rectifier is the Silicon Diode (Tube rectifier is not exposed from Rev3.5.1). */
+    inline float process (float x, int ch, float el34Amt, float vintageAmt) noexcept
     {
         const auto& n = supply.nodes (ch);
         const auto s = std::clamp (n.b / cir.vB0, rectpower::Table::sMin, rectpower::Table::sMax);
@@ -388,7 +407,8 @@ public:
         // Applying it before the (rail-limited, closed-loop) static curve keeps
         // the full small-signal bump but lets a hard-driven amp clip it, as on
         // the real amp, instead of adding +8 dB of bass after the clipping.
-        const auto u = (double) load.process (coupling.process (x, ch), ch) * (double) voicing.drive;
+        const auto dr = drive[0] + vintageAmt * (drive[1] - drive[0]);
+        const auto u = (double) load.process (coupling.process (x, ch), ch) * (double) dr;
         // bilinear index
         const auto fu = std::clamp ((u + rectpower::Table::uMax) * (rectpower::Table::nU - 1) / (2.0 * rectpower::Table::uMax),
                                     0.0, (double) (rectpower::Table::nU - 1) - 1.0e-9);
@@ -402,21 +422,26 @@ public:
             const auto r1 = t[k2] + au * (t[k2 + 1] - t[k2]);
             return r0 + as * (r1 - r0);
         };
-        float y, iA, iB;
-        if (el34Amt <= 0.0f)       { y = look (tabs[0]->y); iA = look (tabs[0]->iA); iB = look (tabs[0]->iB); }
-        else if (el34Amt >= 1.0f)  { y = look (tabs[1]->y); iA = look (tabs[1]->iA); iB = look (tabs[1]->iB); }
-        else
+        float y = 0.0f, iA = 0.0f, iB = 0.0f;
+        // 2x2 blend (mode x tube); only the tables with weight are read (one in the settled state)
+        for (int m = 0; m < 2; ++m)
         {
-            const auto y0 = look (tabs[0]->y), y1 = look (tabs[1]->y);
-            const auto a0 = look (tabs[0]->iA), a1 = look (tabs[1]->iA);
-            const auto b0 = look (tabs[0]->iB), b1 = look (tabs[1]->iB);
-            y = y0 + el34Amt * (y1 - y0); iA = a0 + el34Amt * (a1 - a0); iB = b0 + el34Amt * (b1 - b0);
+            const auto wm = m == 1 ? vintageAmt : 1.0f - vintageAmt;
+            if (wm <= 0.0f) continue;
+            for (int t = 0; t < 2; ++t)
+            {
+                const auto w = wm * (t == 1 ? el34Amt : 1.0f - el34Amt);
+                if (w <= 0.0f) continue;
+                y  += w * outScale[m] * look (tabs[m][t]->y);
+                iA += w * look (tabs[m][t]->iA);
+                iB += w * look (tabs[m][t]->iB);
+            }
         }
-        supply.step (ch, (double) iA, (double) iB, (double) tubeRectAmt);
-        return y * outScale;
+        supply.step (ch, (double) iA, (double) iB, 0.0);
+        return y;
     }
 
-    const rectpower::Table& tableFor (int tube) const noexcept { return *tabs[(size_t) (tube != 0)]; }
+    const rectpower::Table& tableFor (int tube, bool vintage = true) const noexcept { return *tabs[vintage ? 1 : 0][(size_t) (tube != 0)]; }
     const RectSupply& getSupply() const noexcept { return supply; }
     RectSupply::Nodes idleNodes (int tube, int tubeRect) const noexcept { return eq[tube != 0][tubeRect != 0]; }
     double outputImpedance() const noexcept { return zNow; }
@@ -427,14 +452,15 @@ private:
 
     rectpower::Circuit cir {};
     RectPowerVoicing voicing {};
-    const rectpower::Table* tabs[2] { nullptr, nullptr };
+    const rectpower::Table* tabs[2][2] {};   // [mode: 0 Modern, 1 Vintage][tube: 0 6L6, 1 EL34]
     RectSupply supply;
     RectSupply::Nodes eq[2][2] {};
     OnePole coupling;
     SpeakerLoad load;
     SpeakerLoadParams spkBase {};
     double fs = 192000.0, zNow = 10.0, zTarget = 10.0;
-    float outScale = 1.0f;
+    float outScale[2] { 1.0f, 1.0f };
+    float drive[2] { 7.0f, 7.0f };
     int counter = 0;
 };
 } // namespace jb::dsp

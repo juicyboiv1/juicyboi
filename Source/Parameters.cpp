@@ -192,9 +192,11 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
 
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::channel, versionHint }, "Channel",
                                                         StringArray { "Red (Ch1)", "Orange (Ch2)" }, 0));
-    // Red-channel A/B: v1 = original tight Red, v2 = max-gain / fat Red (default)
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::redVoice, versionHint }, "Red Voice",
-                                                        StringArray { "v1", "v2" }, 1));
+    // Rev3.5.1: Red always uses the v2 voicing. The Rev1 v1/v2 A/B parameter stays so that
+    // older sessions load, but it is ignored (not automatable, no control on the head).
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::redVoice, versionHint }, "Red Voice (legacy, always v2)",
+                                                        StringArray { "v1", "v2" }, 1,
+                                                        AudioParameterChoiceAttributes().withAutomatable (false)));
 
     layout.add (knob (id::gain,     "Gain",     6.0f));
     layout.add (knob (id::bass,     "Bass",     5.0f));
@@ -318,8 +320,16 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { id::rectPower, versionHint }, "Rectifier Power Amp", true));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectPowerTubes, versionHint }, "Rectifier Power Tubes",
                                                         StringArray { "6L6", "EL34" }, 0));
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectRectifier, versionHint }, "Rectifier Rect Select",
-                                                        StringArray { "Silicon Diode", "Tube" }, 0));
+    // Rev3.5.1: the rectifier is locked to the Silicon Diode. The Rev3.5.0 Rect Select
+    // parameter stays only so that Rev3.5.0 sessions and automation still load; it is
+    // ignored by the DSP (not automatable, no control on the head).
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectRectifier, versionHint }, "Rectifier Rect Select (legacy, ignored)",
+                                                        StringArray { "Silicon Diode", "Tube" }, 0,
+                                                        AudioParameterChoiceAttributes().withAutomatable (false)));
+    // Rev3.5.1 (appended last): power-amp mode from the switching table (LDR19):
+    // Modern = no global NFB, Vintage = NFB through R276 47K. Default Modern.
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectMode, versionHint }, "Rectifier Power Amp Mode",
+                                                        StringArray { "Modern", "Vintage" }, 0));
 
     return layout;
 }

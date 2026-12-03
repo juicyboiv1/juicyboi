@@ -17,7 +17,7 @@ namespace id
     inline constexpr const char* leadResonance = "lead_resonance"; // 5150 NFB Resonance (VR8/C12), 0=reference
     inline constexpr const char* preampModel = "preamp_model"; // 0 Rectifier, 1 5150-inspired Lead
     inline constexpr const char* channel    = "channel";
-    inline constexpr const char* redVoice   = "red_voice"; // Red (Ch1) voicing: 0 = v1, 1 = v2
+    inline constexpr const char* redVoice   = "red_voice"; // legacy (Rev3.5.1: ignored, Red is always v2); was 0 = v1, 1 = v2
     inline constexpr const char* gain       = "pre_gain";
     inline constexpr const char* bass       = "pre_bass";
     inline constexpr const char* mid        = "pre_mid";
@@ -87,7 +87,8 @@ namespace id
     // bit-identical to Rev3.4.1.
     inline constexpr const char* rectPower      = "rect_power";       // POWER on/off
     inline constexpr const char* rectPowerTubes = "rect_power_tubes"; // 0 = 6L6, 1 = EL34
-    inline constexpr const char* rectRectifier  = "rect_rectifier";   // 0 = Silicon Diode, 1 = Tube
+    inline constexpr const char* rectRectifier  = "rect_rectifier";   // legacy (Rev3.5.0), ignored: the rectifier is the Silicon Diode
+    inline constexpr const char* rectMode       = "rect_mode";        // Rev3.5.1: 0 = Modern (no NFB), 1 = Vintage (NFB)
 }
 
 /** Parameter ID of the cab HPF or LPF for amp 0 (Rectifier) or 1 (5150). */

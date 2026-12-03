@@ -137,8 +137,13 @@ public:
     static constexpr float preampOutGain = 1.0f;
     /** Click-free Full Amp <-> Preamp Out fade. */
     static constexpr float preampOutFadeSeconds = 0.025f;
-    /** Rev3.5 Rectifier power section: click-free POWER / tube / rectifier switching. */
+    /** Rev3.5 Rectifier power section: click-free POWER / tube / Modern-Vintage switching. */
     static constexpr float rectPowerFadeSeconds = 0.025f;
+    /** Rev3.5.1: the Red channel always uses the Red v2 voicing; the red_voice parameter is
+        kept only so older sessions load, and is ignored. TEST HOOK: while true, red_voice is
+        honoured again (v1 = Rev3.4.1 Red v1) so the pre-3.5.1 fixtures can still be checked. */
+    static inline std::atomic<bool> legacyRedVoice { false };
+    float redVoiceTarget() const noexcept { return legacyRedVoice.load() && pRedVoice->load() < 0.5f ? 0.0f : 1.0f; }
     /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
     jb::dsp::RectPowerVoicing rectPowerVoicing {};
     /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */
@@ -207,7 +212,7 @@ private:
     std::array<std::array<std::atomic<float>*, jb::params::numPitchSlots>, 2> pPitch {}; // Rev3.3
     std::atomic<float>* pRectPower = nullptr;    // Rev3.5 power section
     std::atomic<float>* pRectTubes = nullptr;
-    std::atomic<float>* pRectRectifier = nullptr;
+    std::atomic<float>* pRectMode = nullptr; // Rev3.5.1: 0 Modern (no NFB), 1 Vintage
     float p5 (jb::params::AmpSlot s) const noexcept { return p5150[(size_t) s]->load(); }
     juce::AudioParameterBool* bypassParam = nullptr;
     int baseLatency = 0;
@@ -258,7 +263,7 @@ private:
     juce::SmoothedValue<float> odMix5, odTypeMix5, chMix5, postLead5, postRhythm5; // oversampled rate
     juce::SmoothedValue<float> preampOutMix;   // base rate, cab / 5150 load crossfade
     juce::SmoothedValue<float> preampOutMixOs; // 4x rate, Red v2 SpeakerLoad crossfade
-    juce::SmoothedValue<float> rectPowerMixOs, rectEl34Mix, rectTubeRectMix; // Rev3.5, oversampled rate
+    juce::SmoothedValue<float> rectPowerMixOs, rectEl34Mix, rectVintageMix; // Rev3.5, oversampled rate
     juce::SmoothedValue<float> rectPowerMix;   // Rev3.5, base rate (output ceiling weight)
 
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> dryDelay { 8192 };
