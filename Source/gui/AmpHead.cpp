@@ -23,6 +23,7 @@ namespace
     constexpr int knobSize = 68;
     constexpr int knobLeft = 488, knobRight = 1052;
     constexpr int knob5150Size = 54, knob5150Left = 500; // 9 knobs on the 5150 faceplate (no Input)
+    constexpr int rectToggleLeftCx = 160, rectTogglePitch = 52; // Rev3.5.1: six Rectifier switches, evenly spaced
 
     String knobTip (const String& name, double v, const String& extra = {})
     {
@@ -74,13 +75,12 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
       standby (p.apvts, pid::bypass, "STBY", "ON", false),
       model (p.apvts, pid::preampModel, "5150", "RECT", true),
       channel (p.apvts, pid::channel, "ORNG", "RED", true),
-      voice (p.apvts, pid::redVoice, "V2", "V1", true),
       channel5 (p.apvts, pid::m5150Channel, "LEAD", "RHY", true),
       bright (p.apvts, pid::m5150Bright, "BRT", "OFF", true),
       crunch (p.apvts, pid::m5150Crunch, "CRN", "OFF", true),
       power (p.apvts, pid::rectPower, "PWR", "OFF", true),
       powerTubes (p.apvts, pid::rectPowerTubes, "EL34", "6L6", true),
-      rectifier (p.apvts, pid::rectRectifier, "TUBE", "DIODE", true)
+      ampMode (p.apvts, pid::rectMode, "VINT", "MDRN", true)
 {
     setOpaque (false);
     for (auto* k : labelledKnobs())
@@ -91,17 +91,17 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
     standby.extraTip = "Standby = plugin bypass (latency-aligned dry signal).";
     model.extraTip = "Swaps amps: Rectifier (Red/Orange) or 5150-inspired. Each amp keeps its own knobs, boost, EQ, cab and gate.";
     channel.extraTip = "Rectifier channel: Red (Ch1) or Orange (Ch2).";
-    voice.extraTip = "Red channel voicing: V1 = original tight Red, V2 = max-gain / fat-bottom Red. Red channel only.";
     channel5.extraTip = "5150 channel: Rhythm or Lead (each has its own Pre and Post Gain).";
     bright.extraTip = "Rhythm Bright: treble boost through the Rhythm Pre Gain (strongest at low Pre). Rhythm channel only.";
     crunch.extraTip = "Rhythm Crunch: more gain and a tighter Rhythm pre network. Rhythm channel only.";
     power.extraTip = "Rectifier power section: PI -> 4 push-pull power tubes -> OT with NFB, supply sag and its own 4x12 load. "
                      "Off = the Rev3.4.1 sound. Bypassed automatically in Preamp Out.";
     powerTubes.extraTip = "Power tubes: 6L6 (-51 V bias, more headroom, rounder) or EL34 (-39 V bias, more mids, earlier breakup).";
-    rectifier.extraTip = "Rectifier: Silicon Diode = tight, fast, minimal sag. Tube (2x 5U4) = lower B+, more sag, slower recovery.";
+    ampMode.extraTip = "Power-amp mode (switching table, LDR19): MDRN = Modern, no global negative feedback (default); VINT = Vintage, "
+                       "feedback through R276 47K. Rectifier is the Silicon Diode.";
     for (auto* t : { &standby, &model })
         addAndMakeVisible (*t);
-    for (auto* t : { &channel, &voice, &channel5, &bright, &crunch, &power, &powerTubes, &rectifier })
+    for (auto* t : { &channel, &channel5, &bright, &crunch, &power, &powerTubes, &ampMode })
         addChildComponent (*t);
     addAndMakeVisible (pilot);
     for (auto& l : knobLabels)
@@ -187,17 +187,13 @@ void AmpHead::updateFaceplate()
         knobs[i]->setAlpha (a);
     }
     channel.setVisible (rect);
-    voice.setVisible (rect);
-    for (auto* t : { &power, &powerTubes, &rectifier })
+    for (auto* t : { &power, &powerTubes, &ampMode })
         t->setVisible (rect);
     channel5.setVisible (! rect);
     bright.setVisible (! rect);
     crunch.setVisible (! rect);
 
-    const bool isRed = ! channel.isOne();
-    voice.setEnabled (isRed);
     channel.setAlpha (a);
-    voice.setAlpha (a * (isRed ? 1.0f : 0.45f));
 
     const bool rhythm = ! channel5.isOne();
     bright.setEnabled (rhythm);
@@ -225,7 +221,7 @@ void AmpHead::updateFaceplate()
         powerUiState = (on ? 1 : 0) + (preampOut ? 2 : 0);
         power.setAlpha (a * (preampOut ? 0.45f : 1.0f));
         powerTubes.setAlpha (a * (preampOut || ! on ? 0.45f : 1.0f));
-        rectifier.setAlpha (a * (preampOut || ! on ? 0.45f : 1.0f));
+        ampMode.setAlpha (a * (preampOut || ! on ? 0.45f : 1.0f));
     }
     syncKnobLabels();
 }
@@ -248,12 +244,16 @@ void AmpHead::syncKnobLabels()
 
 void AmpHead::layoutKnobs (int m)
 {
-    pilot.setBounds (Rectangle<int> (44, 44).withCentre ({ m == 1 ? 486 : 450, panelCentreY }));
-    // Rev3.5: the Rectifier faceplate makes room for the power group left of STBY
-    // (narrower revision plate, switches 42 wide); the 5150 layout is unchanged.
+    pilot.setBounds (Rectangle<int> (44, 44).withCentre ({ m == 1 ? 486 : 466, panelCentreY }));
+    // Rev3.5.1: the Rectifier faceplate has six evenly spaced switches (52 px pitch, 42 px
+    // wide): PWR, 6L6/EL34, MDRN/VINT, STBY, 5150/RECT, RED/ORNG. The 5150 layout is unchanged.
     auto place = [] (Component& c, int cx, int w) { c.setBounds (Rectangle<int> (w, 104).withCentre ({ cx, panelCentreY })); };
     if (m == 1) { place (standby, 252, 46); place (model, 306, 46); }
-    else        { place (standby, 274, 42); place (model, 318, 42); }
+    else
+    {
+        Component* row[] { &power, &powerTubes, &ampMode, &standby, &model, &channel };
+        for (int i = 0; i < 6; ++i) place (*row[i], rectToggleLeftCx + rectTogglePitch * i, 42);
+    }
     const auto knobs = labelledKnobs();
     const int first = m == 0 ? 0 : numRectKnobs, count = m == 0 ? numRectKnobs : num5150Knobs;
     const int left = m == 0 ? knobLeft : knob5150Left;
@@ -290,11 +290,6 @@ void AmpHead::layoutKnobs (int m)
 void AmpHead::resized()
 {
     auto place = [] (Component& c, int cx, int w, int h) { c.setBounds (Rectangle<int> (w, h).withCentre ({ cx, panelCentreY })); };
-    place (channel, 362, 42, 104);
-    place (voice,   406, 42, 104);
-    place (power,      156, 36, 104);
-    place (powerTubes, 192, 36, 104);
-    place (rectifier,  228, 36, 104);
     place (channel5, 356, 42, 104);
     place (bright,   400, 42, 104);
     place (crunch,   444, 42, 104);
@@ -538,14 +533,6 @@ void AmpHead::paintStatic (Graphics& g, int m)
         g.setColour (colours::ink);
         g.setFont (uiFont (17.0f));
         g.drawText (text, plate.reduced (16.0f, 0.0f), Justification::centred, false);
-    }
-    // Rev3.5: engraved divider between the power switches and STBY (Rectifier only)
-    if (! lead)
-    {
-        g.setColour (Colours::black.withAlpha (0.55f));
-        g.fillRect (Rectangle<float> (249.5f, (float) panelCentreY - 44.0f, 1.0f, 88.0f));
-        g.setColour (colours::creme.withAlpha (0.3f));
-        g.fillRect (Rectangle<float> (250.5f, (float) panelCentreY - 44.0f, 1.0f, 88.0f));
     }
 
     // --- corner caps
