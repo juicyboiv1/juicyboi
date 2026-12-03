@@ -332,6 +332,30 @@ int main (int argc, char** argv)
         ed.getHead().syncModelNow();
         drawer.syncAmpNow();
     }
+    // Rev3.5: Rectifier power group (POWER / 6L6-EL34 / DIODE-TUBE) in its states
+    {
+        set (p, "preamp_model", 0.0f);
+        ed.setDrawerOpen (false);
+        ed.getHead().syncModelNow();
+        const juce::Rectangle<int> powerArea (30, 282, 460, 128);
+        shoot (ed, "rev3.5-editor-rectifier-power-default");
+        shootPart (ed.getHead(), powerArea, "rev3.5-closeup-power-on-6L6-diode", 4.0f);
+        set (p, "rect_power_tubes", 1.0f); set (p, "rect_rectifier", 1.0f); ed.getHead().syncModelNow();
+        shootPart (ed.getHead(), powerArea, "rev3.5-closeup-power-on-EL34-tube", 4.0f);
+        set (p, "rect_power", 0.0f); ed.getHead().syncModelNow();
+        shootPart (ed.getHead(), powerArea, "rev3.5-closeup-power-off", 4.0f);
+        set (p, "rect_power", 1.0f); set (p, "rect_power_tubes", 0.0f); set (p, "rect_rectifier", 0.0f);
+        set (p, "preamp_out", 1.0f); ed.getHead().syncModelNow();
+        shootPart (ed.getHead(), powerArea, "rev3.5-closeup-power-preamp-out-dimmed", 4.0f);
+        set (p, "preamp_out", 0.0f);
+        set (p, "preamp_model", 1.0f); ed.getHead().syncModelNow();
+        shoot (ed, "rev3.5-editor-5150-unchanged");
+        shootPart (ed.getHead(), powerArea, "rev3.5-closeup-5150-panel-left", 4.0f);
+        set (p, "preamp_model", 0.0f);
+        ed.setDrawerOpen (true);
+        ed.getHead().syncModelNow();
+        drawer.syncAmpNow();
+    }
     // Rev3.3.1 paint cost: first render of each panel per scale, then the cached repaint
     {
         namespace bm = jb::gui::brushed;
