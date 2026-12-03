@@ -38,6 +38,9 @@ int rectPowerValidation();
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
+    // Rev3.5.1: Red is always v2 in the plugin; the pre-3.5.1 fixture tests (Red v1) run with
+    // the legacy red_voice test hook on. RectPowerTest switches it off for its own checks.
+    JuicyboiAudioProcessor::legacyRedVoice = true;
     std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
 
     const double sr = 48000.0;

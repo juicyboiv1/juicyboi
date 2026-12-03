@@ -82,11 +82,12 @@ inline bool poConfigure (JuicyboiAudioProcessor& p, int c, const char* testDir)
     return true;
 }
 
-inline std::vector<float> poRender (int c, const char* testDir)
+inline std::vector<float> poRender (int c, const char* testDir, bool forceRedV2 = false)
 {
     JuicyboiAudioProcessor p;
     p.setPlayConfigDetails (1, 2, poSr, poBlock);
     if (! poConfigure (p, c, testDir)) return {};
+    if (forceRedV2) poSet (p, "red_voice", 1.0f); // Rev3.5.1 comparison: scenario with its Red v1 switched to v2
     p.prepareToPlay (poSr, poBlock);
     const auto x = poInput();
     std::vector<float> y ((size_t) poSamples);

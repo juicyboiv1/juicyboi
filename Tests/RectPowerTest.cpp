@@ -1,10 +1,11 @@
 // Rev3.5 Rectifier power section (Source/dsp/RectPower.h, docs/rectifier-power.md):
-// parameters appended last with ON / 6L6 / Silicon Diode defaults; Rev3.4.1 sessions
-// load with it OFF and render bit-identical to the Rev3.4.1 build (fixture
-// rect-rev3.4.1-poweroff.f32, captured ONCE from 877eca5 -- never regenerate it from
-// feature code); Preamp Out auto-bypasses it; the Tube rectifier sags more and
-// recovers more slowly than the Silicon Diode; output stays under the ceiling and
-// the switches are click-free.
+// parameters appended last with ON / 6L6 / Modern defaults (Rev3.5.1: Modern = no power-amp
+// NFB, Vintage = NFB; the rectifier is locked to the Silicon Diode and the Rev3.5.0
+// rect_rectifier parameter is ignored); Rev3.4.1 sessions load with it OFF and render
+// bit-identical to the Rev3.4.1 build (fixture rect-rev3.4.1-poweroff.f32, captured ONCE
+// from 877eca5 -- never regenerate it from feature code); Rev3.5.0 sessions load as
+// Vintage; Preamp Out auto-bypasses it; Modern differs from Vintage (bigger 4x12 bump,
+// open-loop clipping); output stays under the ceiling and the switches are click-free.
 #include "PluginProcessor.h"
 #include "PowerOffRender.h"
 #include <cmath>
@@ -66,21 +67,24 @@ double maxStep2 (const std::vector<float>& y, size_t a, size_t b)
 int rectPowerValidation()
 {
     failures = 0;
+    struct LegacyOff { bool was = JuicyboiAudioProcessor::legacyRedVoice.exchange (false); ~LegacyOff() { JuicyboiAudioProcessor::legacyRedVoice = was; } } legacyOff;
 
-    // 1) parameters appended last, defaults ON / 6L6 / Silicon Diode
+    // 1) parameters appended last, defaults ON / 6L6 / Modern
     {
         P p;
         const auto& ps = p.getParameters();
         auto idAt = [&] (int i) { auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*> (ps[i]); return w != nullptr ? w->paramID : juce::String(); };
         const int n = ps.size();
-        check ("rect_power, rect_power_tubes, rect_rectifier appended last (after PITCH)",
-               n > 3 && idAt (n - 3) == "rect_power" && idAt (n - 2) == "rect_power_tubes" && idAt (n - 1) == "rect_rectifier"
-                   && idAt (n - 4) == jb::params::ampPitchId (1, (jb::params::PitchSlot) (jb::params::numPitchSlots - 1)));
+        check ("rect_power, rect_power_tubes, rect_rectifier (legacy), rect_mode appended last (after PITCH)",
+               n > 4 && idAt (n - 4) == "rect_power" && idAt (n - 3) == "rect_power_tubes" && idAt (n - 2) == "rect_rectifier" && idAt (n - 1) == "rect_mode"
+                   && idAt (n - 5) == jb::params::ampPitchId (1, (jb::params::PitchSlot) (jb::params::numPitchSlots - 1)));
         auto* tubes = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter ("rect_power_tubes"));
-        auto* rect  = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter ("rect_rectifier"));
-        check ("fresh instance: POWER on, 6L6, Silicon Diode",
+        auto* mode  = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter ("rect_mode"));
+        check ("fresh instance: POWER on, 6L6, Modern (no NFB)",
                get (p, "rect_power") > 0.5f && tubes != nullptr && tubes->getIndex() == 0 && tubes->choices[0] == "6L6" && tubes->choices[1] == "EL34"
-                   && rect != nullptr && rect->getIndex() == 0 && rect->choices[0] == "Silicon Diode" && rect->choices[1] == "Tube");
+                   && mode != nullptr && mode->getIndex() == 0 && mode->choices[0] == "Modern" && mode->choices[1] == "Vintage");
+        check ("legacy rect_rectifier is not automatable and no control is needed",
+               p.apvts.getParameter ("rect_rectifier") != nullptr && ! p.apvts.getParameter ("rect_rectifier")->isAutomatable());
     }
 
     // 2) power-off fixture: bit-identical to the Rev3.4.1 build; old session -> OFF
@@ -88,88 +92,121 @@ int rectPowerValidation()
         juce::MemoryBlock ref;
         const auto bytes = (size_t) jbtest::poConfigs * (size_t) jbtest::poSamples * sizeof (float);
         const bool have = juce::File (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.4.1-poweroff.f32").loadFileAsData (ref) && ref.getSize() == bytes;
-        bool ident = have;
-        float worst = 0.0f;
-        for (int c = 0; have && c < jbtest::poConfigs; ++c)
+        auto refOf = [&] (int c) { return static_cast<const float*> (ref.getData()) + (size_t) c * (size_t) jbtest::poSamples; };
+        auto maxErr = [&] (const std::vector<float>& y, const float* r)
         {
-            const auto y = jbtest::poRender (c, JUICYBOI_TEST_DIR);
-            const auto* r = static_cast<const float*> (ref.getData()) + (size_t) c * (size_t) jbtest::poSamples;
-            ident = ident && (int) y.size() == jbtest::poSamples;
-            for (size_t i = 0; ident && i < y.size(); ++i) worst = std::max (worst, std::abs (y[i] - r[i]));
-            ident = ident && worst == 0.0f;
+            float w = (int) y.size() == jbtest::poSamples ? 0.0f : 1e9f;
+            for (size_t i = 0; w < 1e9f && i < y.size(); ++i) w = std::max (w, std::abs (y[i] - r[i]));
+            return w;
+        };
+        // (a) legacy test hook on (red_voice honoured): all 7 scenarios, including Red v1, == Rev3.4.1
+        float worstLegacy = have ? 0.0f : 1e9f;
+        {
+            JuicyboiAudioProcessor::legacyRedVoice = true;
+            for (int c = 0; have && c < jbtest::poConfigs; ++c) worstLegacy = std::max (worstLegacy, maxErr (jbtest::poRender (c, JUICYBOI_TEST_DIR), refOf (c)));
+            JuicyboiAudioProcessor::legacyRedVoice = false;
         }
-        check (juce::String ("POWER off (Red v1/v2, Orange, boosts, GEQ, Preamp Out, old session) == Rev3.4.1 (max err ") + juce::String (worst) + ")", ident);
+        check (juce::String ("POWER off, legacy red_voice hook: all 7 scenarios (Red v1/v2, Orange, boosts, GEQ, Preamp Out, old session) == Rev3.4.1 (max err ") + juce::String (worstLegacy) + ")", worstLegacy == 0.0f);
+        // (b) shipping behaviour (Rev3.5.1: Red always v2): every scenario that was already on v2 is still bit-identical;
+        //     the Red v1 scenario (2) now renders as Red v2, the documented change
+        float worstV2 = have ? 0.0f : 1e9f;
+        for (int c = 0; have && c < jbtest::poConfigs; ++c)
+            if (c != 2) worstV2 = std::max (worstV2, maxErr (jbtest::poRender (c, JUICYBOI_TEST_DIR), refOf (c)));
+        check (juce::String ("POWER off, shipping: scenarios already on Red v2 / Orange / Preamp Out / old session == Rev3.4.1 (max err ") + juce::String (worstV2) + ")", worstV2 == 0.0f);
+        const auto v1 = jbtest::poRender (2, JUICYBOI_TEST_DIR), v2 = jbtest::poRender (2, JUICYBOI_TEST_DIR, true);
+        check ("Red v1 sessions (red_voice = v1) now render as Red v2 (and differ from Rev3.4.1's v1)", have && v1 == v2 && maxErr (v1, refOf (2)) > 1e-3f);
 
         P old;
         juce::MemoryBlock mb;
         juce::File (juce::String (JUICYBOI_TEST_DIR) + "/rev3.4.1-state-redv2g7.bin").loadFileAsData (mb);
         old.setStateInformation (mb.getData(), (int) mb.getSize());
-        check ("Rev3.4.1 session loads with POWER off, 6L6, Diode (Gain 7 kept)",
+        check ("Rev3.4.1 session loads with POWER off, 6L6, Modern (Gain 7 kept)",
                mb.getSize() > 0 && get (old, "rect_power") < 0.5f && get (old, "rect_power_tubes") < 0.5f
-                   && get (old, "rect_rectifier") < 0.5f && std::abs (get (old, "pre_gain") - 7.0f) < 1e-4f);
+                   && get (old, "rect_mode") < 0.5f && std::abs (get (old, "pre_gain") - 7.0f) < 1e-4f);
 
-        // a Rev3.5 session keeps its switches
-        P a; set (a, "rect_power", 1.0f); set (a, "rect_power_tubes", 1.0f); set (a, "rect_rectifier", 1.0f);
+        // a Rev3.5.1 session keeps its switches
+        P a; set (a, "rect_power", 1.0f); set (a, "rect_power_tubes", 1.0f); set (a, "rect_mode", 1.0f);
         juce::MemoryBlock st; a.getStateInformation (st);
-        P b; set (b, "rect_power", 0.0f); b.setStateInformation (st.getData(), (int) st.getSize());
-        P c; juce::MemoryBlock st2; set (c, "rect_power", 0.0f); c.getStateInformation (st2);
+        P b; set (b, "rect_power", 0.0f); set (b, "rect_mode", 0.0f); b.setStateInformation (st.getData(), (int) st.getSize());
+        P c; juce::MemoryBlock st2; set (c, "rect_power", 0.0f); set (c, "rect_mode", 1.0f); c.getStateInformation (st2);
         P d; d.setStateInformation (st2.getData(), (int) st2.getSize());
-        check ("Rev3.5 sessions restore POWER on/EL34/Tube and POWER off as saved",
-               get (b, "rect_power") > 0.5f && get (b, "rect_power_tubes") > 0.5f && get (b, "rect_rectifier") > 0.5f && get (d, "rect_power") < 0.5f);
+        check ("Rev3.5.1 sessions restore POWER on/EL34/Vintage and POWER off/Vintage as saved",
+               get (b, "rect_power") > 0.5f && get (b, "rect_power_tubes") > 0.5f && get (b, "rect_mode") > 0.5f
+                   && get (d, "rect_power") < 0.5f && get (d, "rect_mode") > 0.5f);
+
+        // a Rev3.5.0 session: power section on, Tube rectifier, no rect_mode in the state
+        auto xml = juce::AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+        bool removed = false;
+        if (xml != nullptr)
+            for (auto* e : xml->getChildIterator())
+                if (e->getStringAttribute ("id") == "rect_mode") { xml->removeChildElement (e, true); removed = true; break; }
+        juce::MemoryBlock st350;
+        if (xml != nullptr) juce::AudioProcessor::copyXmlToBinary (*xml, st350);
+        P e; set (e, "rect_mode", 0.0f); e.setStateInformation (st350.getData(), (int) st350.getSize());
+        check ("Rev3.5.0 session (power on, no rect_mode) loads as Vintage, as it was saved",
+               removed && get (e, "rect_power") > 0.5f && get (e, "rect_mode") > 0.5f);
     }
 
     // 3) Preamp Out auto-bypasses the power section (bit-identical to POWER off)
     {
-        for (int voice = 0; voice < 3; ++voice)
+        for (int voice = 0; voice < 2; ++voice)
         {
             P on, off;
             for (auto* p : { &on, &off })
             {
-                set (*p, "channel", voice == 2 ? 1.0f : 0.0f); set (*p, "red_voice", voice == 1 ? 1.0f : 0.0f);
+                set (*p, "channel", voice == 1 ? 1.0f : 0.0f);
                 set (*p, "preamp_out", 1.0f); set (*p, "pre_gain", 8.0f);
             }
             set (off, "rect_power", 0.0f);
             const auto a = render (on).y, b = render (off).y;
-            static const char* vn[] { "Red v1", "Red v2", "Orange" };
+            static const char* vn[] { "Red", "Orange" };
             check (juce::String ("Preamp Out: POWER on == POWER off (") + vn[voice] + ")", a == b);
         }
     }
 
-    // 4) POWER on: audible, finite, under the output ceiling; Tube sags more than Diode
+    // 4) POWER on: audible, finite, under the output ceiling; Modern vs Vintage; Diode locked
     {
-        double minA[2] {}, idleA[2] {};
         std::vector<float> ys[2];
-        for (int tr = 0; tr < 2; ++tr)
+        double zo[2] {}, sag[2] {}, idleA = 0.0;
+        for (int m = 0; m < 2; ++m)
         {
             P p; set (p, "red_voice", 1.0f); set (p, "pre_gain", 9.0f); set (p, "cab_enable", 0.0f);
-            set (p, "rect_rectifier", (float) tr);
+            set (p, "rect_mode", (float) m);
             auto r = render (p);
-            minA[tr] = r.minA; idleA[tr] = p.getRectPower().idleNodes (0, tr).a; ys[tr] = r.y;
+            ys[m] = r.y; zo[m] = p.getRectPower().outputImpedance(); sag[m] = r.idleA - r.minA;
+            idleA = p.getRectPower().idleNodes (0, 0).a;
         }
         P off; set (off, "red_voice", 1.0f); set (off, "pre_gain", 9.0f); set (off, "cab_enable", 0.0f); set (off, "rect_power", 0.0f);
         const auto yo = render (off).y;
-        double diff = 0; for (size_t i = 0; i < yo.size(); ++i) diff = std::max (diff, (double) std::abs (yo[i] - ys[0][i]));
-        std::printf ("rect-power: node A idle/min  Diode %.1f/%.1f V  Tube %.1f/%.1f V\n", idleA[0], minA[0], idleA[1], minA[1]);
-        check ("POWER on changes the Rectifier output; finite", diff > 1e-3 && finite (ys[0]) && finite (ys[1]));
-        check ("Silicon Diode idles 460 V (sheet node A); Tube idles lower (5U4 drop)", std::abs (idleA[0] - 460.0) < 1.0 && idleA[1] < idleA[0] - 10.0);
-        check ("Tube rectifier sags more than Silicon Diode on the riff", (idleA[1] - minA[1]) > 1.2 * (idleA[0] - minA[0]) && idleA[0] - minA[0] > 2.0);
+        double dOff = 0, dMode = 0;
+        for (size_t i = 0; i < yo.size(); ++i) { dOff = std::max (dOff, (double) std::abs (yo[i] - ys[0][i])); dMode = std::max (dMode, (double) std::abs (ys[1][i] - ys[0][i])); }
+        std::printf ("rect-power: Zo Modern %.1f / Vintage %.1f ohm; node A idle %.1f V, riff sag Modern %.1f / Vintage %.1f V\n", zo[0], zo[1], idleA, sag[0], sag[1]);
+        check ("POWER on changes the Rectifier output; finite", dOff > 1e-3 && finite (ys[0]) && finite (ys[1]));
+        check ("Modern (no NFB) and Vintage (NFB) render differently", dMode > 1e-3);
+        check ("Modern output impedance is >2x Vintage's (no NFB damping; bigger 4x12 bump)", zo[0] > 2.0 * zo[1] && zo[1] > 10.0);
+        check ("Silicon Diode idles 460 V (sheet node A) and sags on the riff", std::abs (idleA - 460.0) < 1.0 && sag[0] > 2.0 && sag[1] > 2.0);
 
-        // hot input, max gain, Master full, EL34 + Tube: stays under the ceiling
+        // the Rev3.5.0 Tube rectifier choice is ignored (locked to the Silicon Diode): bit-identical
+        P t; set (t, "red_voice", 1.0f); set (t, "pre_gain", 9.0f); set (t, "cab_enable", 0.0f); set (t, "rect_rectifier", 1.0f);
+        check ("rect_rectifier = Tube is ignored (identical to Silicon Diode)", render (t).y == ys[0]);
+
+        // hot input, max gain, Master full, both tubes and modes: stays under the ceiling
         bool under = true; double pk = 0;
         for (int tube = 0; tube < 2; ++tube)
-            for (int voice = 0; voice < 3; ++voice)
+            for (int voice = 0; voice < 2; ++voice)
+              for (int mode = 0; mode < 2; ++mode)
             {
-                P p; set (p, "channel", voice == 2 ? 1.0f : 0.0f); set (p, "red_voice", voice == 1 ? 1.0f : 0.0f);
+                P p; set (p, "channel", voice == 1 ? 1.0f : 0.0f);
                 set (p, "pre_gain", 10.0f); set (p, "pre_bass", 10.0f); set (p, "pre_presence", 10.0f);
                 set (p, "master", 10.0f); set (p, "input_trim", 12.0f); set (p, "cab_enable", 0.0f);
-                set (p, "rect_power_tubes", (float) tube); set (p, "rect_rectifier", (float) tube);
+                set (p, "rect_power_tubes", (float) tube); set (p, "rect_mode", (float) mode);
                 const auto y = render (p).y; pk = std::max (pk, peak (y));
                 under = under && finite (y) && peak (y) <= 0.9661;
             }
         check (juce::String ("POWER on, Gain/Bass/Presence/Master max, hot input: peak ") + juce::String (pk, 3) + " <= ceiling 0.966", under);
     }
 
-    // 5) switching POWER / tubes / rectifier mid-riff is click-free (25 ms fades)
+    // 5) switching POWER / tubes / Modern-Vintage mid-riff is click-free (25 ms fades)
     {
         auto runToggle = [] (const char* id, bool toggle)
         {
@@ -181,7 +218,7 @@ int rectPowerValidation()
         };
         const auto base = runToggle ("rect_power", false);
         const auto ref2 = maxStep2 (base, 0, base.size());
-        for (auto* id : { "rect_power", "rect_power_tubes", "rect_rectifier" })
+        for (auto* id : { "rect_power", "rect_power_tubes", "rect_mode" })
         {
             const auto y = runToggle (id, true);
             const auto s2 = maxStep2 (y, 40 * 256, 40 * 256 + 4800);

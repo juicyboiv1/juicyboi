@@ -1,5 +1,5 @@
 // Rev3.5 Rectifier power-section probe (docs/rectifier-power.md).
-// usage: juicyboi_rectpowerprobe <outdir> <drive> <makeup> [gain=7] [voice=1] [channel=0] [cab=0]
+// usage: juicyboi_rectpowerprobe <outdir> <modern-drive> <makeup> [gain=7] [voice=1] [channel=0] [cab=0]
 //   Renders chugE / gallopD / openE / lick (same signals as juicyboi_fullrender) for
 //   POWER off, Diode/6L6, Tube/6L6, Diode/EL34 and Tube/EL34 with the given voicing,
 //   writes <outdir>/<cfg>-<sig>.f32 and prints the supply excursion per config.
@@ -48,8 +48,9 @@ std::vector<Sig> signals()
               return k >= 8 ? 0.0 : string (notes[k], u, 3.0, 0.2); } },
     };
 }
-struct Cfg { const char* name; int power, tubes, rect; };
-const Cfg cfgs[] { { "off", 0, 0, 0 }, { "dio", 1, 0, 0 }, { "tube", 1, 0, 1 }, { "el34dio", 1, 1, 0 }, { "el34tube", 1, 1, 1 } };
+// mode: 0 = Modern (no NFB), 1 = Vintage (NFB); the rectifier is always the Silicon Diode
+struct Cfg { const char* name; int power, tubes, mode; };
+const Cfg cfgs[] { { "off", 0, 0, 0 }, { "mod", 1, 0, 0 }, { "vint", 1, 0, 1 }, { "el34mod", 1, 1, 0 }, { "el34vint", 1, 1, 1 } };
 }
 
 int main (int argc, char** argv)
@@ -64,7 +65,7 @@ int main (int argc, char** argv)
             auto& p = dynamic_cast<JuicyboiAudioProcessor&> (*base);
             p.setPlayConfigDetails (1, 2, sr, bs);
             setParam (p, "preamp_model", 0); setParam (p, "pre_gain", 7);
-            setParam (p, "rect_power", (float) c.power); setParam (p, "rect_power_tubes", (float) c.tubes); setParam (p, "rect_rectifier", (float) c.rect);
+            setParam (p, "rect_power", (float) c.power); setParam (p, "rect_power_tubes", (float) c.tubes); setParam (p, "rect_mode", (float) c.mode);
             p.prepareToPlay (sr, bs);
             juce::AudioBuffer<float> buf (2, bs); juce::MidiBuffer midi;
             const auto sig = signals()[1];
@@ -81,7 +82,7 @@ int main (int argc, char** argv)
         }
         return 0;
     }
-    if (argc < 4) { std::printf ("usage: juicyboi_rectpowerprobe <outdir> <drive> <makeup> [gain] [voice] [channel] [cab]\n"); return 1; }
+    if (argc < 4) { std::printf ("usage: juicyboi_rectpowerprobe <outdir> <modern-drive> <makeup> [gain] [voice] [channel] [cab]\n"); return 1; }
     const std::string dir = argv[1];
     const float drive = (float) std::atof (argv[2]), makeup = (float) std::atof (argv[3]);
     const float gain = argc > 4 ? (float) std::atof (argv[4]) : 7.0f;
@@ -93,11 +94,11 @@ int main (int argc, char** argv)
     {
         std::unique_ptr<juce::AudioProcessor> base (createPluginFilter());
         auto& p = dynamic_cast<JuicyboiAudioProcessor&> (*base);
-        p.rectPowerVoicing.drive = drive;
+        p.rectPowerVoicing.driveModern = drive; // Vintage keeps its 7
         p.rectPowerVoicing.makeup = makeup;
         p.setPlayConfigDetails (1, 2, sr, bs);
         setParam (p, "cab_enable", cab); setParam (p, "preamp_model", 0); setParam (p, "channel", chan); setParam (p, "red_voice", voice); setParam (p, "pre_gain", gain);
-        setParam (p, "rect_power", (float) c.power); setParam (p, "rect_power_tubes", (float) c.tubes); setParam (p, "rect_rectifier", (float) c.rect);
+        setParam (p, "rect_power", (float) c.power); setParam (p, "rect_power_tubes", (float) c.tubes); setParam (p, "rect_mode", (float) c.mode);
         double minA = 1e9, minB = 1e9, minC = 1e9, pk = 0.0;
         for (const auto& s : signals())
         {
@@ -118,7 +119,7 @@ int main (int argc, char** argv)
         }
         if (c.power)
         {
-            const auto idle = p.getRectPower().idleNodes (c.tubes, c.rect);
+            const auto idle = p.getRectPower().idleNodes (c.tubes, 0);
             std::printf ("%-9s idle A/B/C %.0f/%.0f/%.0f V  min %.0f/%.0f/%.0f V (sag %.0f/%.0f/%.0f V)  peak %.3f  Zo %.2f ohm\n", c.name,
                          idle.a, idle.b, idle.c, minA, minB, minC, idle.a - minA, idle.b - minB, idle.c - minC, pk, p.getRectPower().outputImpedance());
         }

@@ -74,7 +74,7 @@ int preampOutValidation()
         const auto idx = ps.indexOf (po);
         auto idAt = [&] (int i) { auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*> (ps[i]); return w != nullptr ? w->paramID : juce::String(); };
         check ("preamp_out appended after Rev3.0 params (then tuner, cab HPF/LPF, PITCH), default Full Amp, gain is unity",
-               po != nullptr && idx == ps.size() - 7 - 2 * jb::params::numPitchSlots - 3 /* Rev3.5 rect power */
+               po != nullptr && idx == ps.size() - 7 - 2 * jb::params::numPitchSlots - 4 /* Rev3.5 rect power x3 + Rev3.5.1 rect_mode */
                    && idAt (idx + 1) == "tuner_on" && idAt (idx + 2) == "tuner_ref"
                    && idAt (idx + 3) == "cab_hpf" && idAt (idx + 4) == "cab_lpf"
                    && idAt (idx + 5) == "m5150_cab_hpf" && idAt (idx + 6) == "m5150_cab_lpf"

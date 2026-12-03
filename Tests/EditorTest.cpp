@@ -69,7 +69,8 @@ int editorValidation()
     bool allBound = true;
     for (auto* prm : p.getParameters())
         if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
-            if (findById (root, r->getParameterID()) == nullptr)
+            // rect_rectifier (Rev3.5.0 Tube/Diode) and red_voice (Rev1 V1/V2): kept for session compatibility, ignored, no control
+            if (r->getParameterID() != "rect_rectifier" && r->getParameterID() != "red_voice" && findById (root, r->getParameterID()) == nullptr)
             {
                 std::printf ("  no control for %s\n", r->getParameterID().toRawUTF8());
                 allBound = false;
@@ -136,34 +137,39 @@ int editorValidation()
 
     // 3. Rectifier faceplate
     ed->getHead().syncModelNow();
-    check ("Rectifier faceplate: channel/voice/presence shown, 5150 knobs hidden",
-           showing (findById (root, "channel")) && showing (findById (root, "red_voice")) && showing (findById (root, "pre_presence"))
+    check ("Rectifier faceplate: channel/presence shown, no Red V1/V2 toggle, 5150 knobs hidden",
+           showing (findById (root, "channel")) && findById (ed->getHead(), "red_voice") == nullptr && showing (findById (root, "pre_presence"))
                && ! showing (findById (root, "lead_presence")) && ! showing (findById (root, "lead_resonance")));
-    check ("Red Voice dimmed/disabled on Orange", ! findById (root, "red_voice")->isEnabled());
     {   // Rev3.5 power group: POWER / 6L6-EL34 / DIODE-TUBE on the Rectifier head, no overlaps
         auto* pw = findById (ed->getHead(), "rect_power");
         auto* tb = findById (ed->getHead(), "rect_power_tubes");
-        auto* rc = findById (ed->getHead(), "rect_rectifier");
+        auto* rc = findById (ed->getHead(), "rect_mode");
         auto* sb = findById (ed->getHead(), "bypass");
         bool ok = showing (pw) && showing (tb) && showing (rc) && sb != nullptr
                   && dynamic_cast<jb::gui::ToggleSwitch*> (pw) != nullptr;
         if (ok)
         {
-            const juce::Component* all[] { pw, tb, rc, sb, findById (ed->getHead(), "preamp_model"), findById (root, "channel"),
-                                           findById (root, "red_voice"), findById (root, "pre_gain") };
-            for (size_t i = 0; i < std::size (all); ++i)
-                for (size_t j = i + 1; j < std::size (all); ++j)
-                    ok = ok && all[i] != nullptr && all[j] != nullptr && ! all[i]->getBounds().intersects (all[j]->getBounds());
-            // left of STBY, right of the revision plate (x 46..128), inside the panel
-            ok = ok && pw->getX() > 128 && rc->getRight() < sb->getX() && pw->getY() >= 286 && pw->getBottom() <= 406;
+            // Rev3.5.1: six evenly spaced switches PWR, 6L6/EL34, VINT/MDRN, STBY, 5150/RECT, RED/ORNG
+            const juce::Component* row[] { pw, tb, rc, sb, findById (ed->getHead(), "preamp_model"), findById (root, "channel") };
+            auto* pilotLike = findById (ed->getHead(), "pre_gain"); // first knob: everything must end left of it
+            for (auto* c : row) ok = ok && c != nullptr && showing (const_cast<juce::Component*> (c));
+            for (size_t i = 0; ok && i + 1 < std::size (row); ++i)
+            {
+                ok = ok && row[i + 1]->getX() > row[i]->getRight() - 1 && row[i]->getWidth() == row[0]->getWidth();
+                ok = ok && std::abs ((row[i + 1]->getBounds().getCentreX() - row[i]->getBounds().getCentreX())
+                                     - (row[1]->getBounds().getCentreX() - row[0]->getBounds().getCentreX())) <= 1;
+            }
+            // right of the revision plate (x 46..128), inside the panel, left of the knobs
+            ok = ok && pw->getX() > 128 && pilotLike != nullptr && row[5]->getRight() < pilotLike->getX() - 44
+                 && pw->getY() >= 286 && pw->getBottom() <= 406;
         }
-        check ("Rectifier power group (POWER, 6L6/EL34, DIODE/TUBE) shown left of STBY, no overlaps", ok);
+        check ("Rectifier head: PWR, 6L6/EL34, VINT/MDRN, STBY, 5150/RECT, RED/ORNG evenly spaced, no overlaps", ok);
         setParam (p, "rect_power", 0.0f); ed->getHead().syncModelNow();
         const bool dimOff = tb->getAlpha() < 0.6f && rc->getAlpha() < 0.6f && pw->getAlpha() > 0.9f && tb->isEnabled();
         setParam (p, "rect_power", 1.0f); setParam (p, "preamp_out", 1.0f); ed->getHead().syncModelNow();
         const bool dimPo = pw->getAlpha() < 0.6f && tb->getAlpha() < 0.6f;
         setParam (p, "preamp_out", 0.0f); ed->getHead().syncModelNow();
-        check ("power switches dim with POWER off (tubes/rectifier) and in Preamp Out (all three)",
+        check ("power switches dim with POWER off (tubes/mode) and in Preamp Out (all three)",
                dimOff && dimPo && tb->getAlpha() > 0.9f && rc->getAlpha() > 0.9f);
     }
 
@@ -178,7 +184,7 @@ int editorValidation()
     check ("5150 faceplate: 5150 Presence/Resonance shown, Rectifier-only hidden",
            showing (findById (root, "lead_presence")) && showing (findById (root, "lead_resonance"))
                && ! showing (findById (root, "channel")) && ! showing (findById (root, "red_voice")) && ! showing (findById (root, "pre_presence"))
-               && ! showing (findById (root, "rect_power")) && ! showing (findById (root, "rect_power_tubes")) && ! showing (findById (root, "rect_rectifier")));
+               && ! showing (findById (root, "rect_power")) && ! showing (findById (root, "rect_power_tubes")) && ! showing (findById (root, "rect_mode")));
     {   // 5150 faceplate: no Master, no Input (shared Input Cal stays on the drawer)
         bool all5150 = true;
         for (auto* id : { "m5150_channel", "m5150_bright", "m5150_crunch", "m5150_rhythm_pre", "m5150_lead_pre",
