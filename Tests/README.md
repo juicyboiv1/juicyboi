@@ -1,5 +1,16 @@
 # Headless regression tests
 
+**Rev3.6 (back to the Rev2.4 amp tone, docs/rev3.6-back-to-rev2.md).** The amp
+fixtures are Rev2.4 again: `legacyRegression` (Boost-off Rectifier vs `rect-rev2.3.f32`),
+`ResonanceTest` section 7 (5150 defaults vs `lead-rev2.4.f32`, Red v2 vs `lead-rev2.3.f32`),
+`PerAmpTest` (Rev2.3 sessions vs `rev2.3-migration-rect.f32`) and `RectPowerTest`
+(power off vs `rect-rev2.4-poweroff.f32`, captured ONCE from b49d7e0 with
+`tools/rectpower/capture_poweroff.cpp`) must null (< 1e-5). Boost / GEQ-7 configurations
+keep the Rev3.1 / Rev3.2 circuits and are level-windowed. `PitchShiftTest` section 3 uses
+`rev3.6-bypass.f32` (captured ONCE from the Rev3.6 build). The Rev3.x fixtures stay as
+printed references. `JB_ONLY=legacy,resonance,perAmp,rectPower,...` runs a subset of
+the smoketest.
+
 **Rev2.4 (per-amp settings + new 5150 engine).**
 - `lead-rev2.4.f32` was captured ONCE from the Rev2.4 build with the five
   `LeadFixture` configs. In those configs, configs 0–2 now set the 5150's own

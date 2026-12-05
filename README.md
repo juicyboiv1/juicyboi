@@ -1,4 +1,4 @@
-# juicyboi — heavy-riff preamp (Rev3, v3.5.1)
+# juicyboi — heavy-riff preamp (Rev3, v3.6.0)
 
 A desktop guitar preamp plugin / standalone app (e.g. guitar DI through a Focusrite
 interface) built with JUCE 9.
@@ -39,6 +39,16 @@ validated against ngspice (≤ 0.08 dB to 10 kHz) ([docs/pedal-tone.md](docs/ped
 Same plugin/app identity as Rev3 (`juicyboi Rev3`, `Jcb3`, `juicyboi Rev3.app`), so
 it installs over Rev3 and state carries over. Boost off is bit-identical to Rev3.
 Descriptive product names belong to their respective owners; no affiliation is implied.
+
+**Rev3.6 (v3.6.0): back to the Rev2.4 amp tone.** Both amps (Rectifier Red v2 /
+Orange, 5150 Lead / Rhythm) run the Rev2.4 static triode curves again (the tone Cory
+approved on Nov 21-22, 2026); the Rev3 solved 12AX7 stages stay in the code only as a
+tests/tools A/B reference. The 5150 power bias and output impedance are back at their
+Rev2.4 values, and the Rectifier power section defaults to OFF (sessions saved before
+3.6 load with it off). Every Rev3.x feature (GUI, pedals, cab filters, per-amp settings,
+Preamp Out, output ceiling, adaptive oversampling, real-time work) is kept. Renders null
+against the Rev2.4 build to about -110 dBFS; see
+[docs/rev3.6-back-to-rev2.md](docs/rev3.6-back-to-rev2.md).
 
 ## Build
 
