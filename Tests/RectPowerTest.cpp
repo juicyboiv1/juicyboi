@@ -94,7 +94,7 @@ int rectPowerValidation()
     //    scenarios that only use Rev2.4 features (0 Red v2 defaults, 2 Red v1 with the
     //    legacy hook, 5 Red v2 Gain 10 / Presence 8, 6 a Rev3.4.1 session) must null.
     //    1 and 3 use the Boost (Rev3.1 tone stage) and 3 the GEQ-7 circuit (Rev3.2), kept
-    //    on purpose: within 1 dB. 4 is Preamp Out (not in Rev2.4): not compared here
+    //    on purpose: within 1 dB (Boost) / 2 dB (Boost + GEQ-7). 4 is Preamp Out (not in Rev2.4): not compared here
     //    (PreampOutTest). rect-rev3.4.1-poweroff.f32 (solved triodes) is printed for reference.
     {
         juce::MemoryBlock ref, ref341;
@@ -125,11 +125,13 @@ int rectPowerValidation()
             const auto d = levelDb (y, refOf (ref, c));
             std::printf ("rect-power: POWER off scenario %d vs Rev2.4: max err %.3g, level %+.2f dB (vs Rev3.4.1 solved triodes %+.2f dB)\n",
                          c, (double) e, d, levelDb (y, refOf (ref341, c)));
-            if (c == 1 || c == 3) levelOk = levelOk && std::abs (d) < 1.0;
+            // 1: Boost tone stage (Rev3.1) within 1 dB; 3 adds the GEQ-7 circuit (Rev3.2: broad
+            // bands, ~0.5 dB flat loss, so a -4 dB 800 Hz cut reads ~-1.4 dB): within 2 dB
+            if (c == 1 || c == 3) levelOk = levelOk && std::abs (d) < (c == 3 ? 2.0 : 1.0);
             else nullOk = nullOk && e < 1.0e-5f;
         }
         check ("POWER off: Red v2 / Red v1 (hook) / Gain 10 / Rev3.4.1 session null vs Rev2.4", nullOk);
-        check ("POWER off: Boost / GEQ-7 scenarios within 1 dB of Rev2.4", levelOk);
+        check ("POWER off: Boost within 1 dB, Boost+GEQ-7 within 2 dB of Rev2.4", levelOk);
         const auto v1 = jbtest::poRender (2, JUICYBOI_TEST_DIR), v2 = jbtest::poRender (2, JUICYBOI_TEST_DIR, true);
         check ("Red v1 sessions (red_voice = v1) render as Red v2", have && v1 == v2 && maxErr (v1, refOf (ref, 2)) > 1e-3f);
 

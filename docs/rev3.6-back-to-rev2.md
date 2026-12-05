@@ -122,7 +122,7 @@ both back exactly where Rev2.4 was. Orange G7 and Rhythm Pre 7 also match Rev2.4
 * `ResonanceTest` section 7: 5150 defaults null vs `lead-rev2.4.f32`, Red v2 vs
   `lead-rev2.3.f32`; Boost/EQ configs within 1.5 dB of Rev2.4.
 * `PerAmpTest`: Rev2.3 sessions render as Rev2.3 did (Boost/EQ off: null).
-* `RectPowerTest`: defaults OFF/6L6/Modern; power-off scenarios null vs
+* `RectPowerTest`: defaults OFF/6L6/Modern; power-off scenarios (Boost: 1 dB, Boost + GEQ-7: 2 dB) null vs
   `rect-rev2.4-poweroff.f32` (captured ONCE from b49d7e0 with
   `tools/rectpower/capture_poweroff.cpp`); pre-3.6 sessions load OFF with tubes/mode
   kept; Rev3.6 states round-trip POWER; the power checks switch POWER on explicitly.
