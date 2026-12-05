@@ -308,7 +308,9 @@ struct Voicing5150
     std::array<float, 6> triodeDrive       { 2.82f, 3.987f, 2.583f, 3.686f, 2.577f, 1.092f };   // Lead
     std::array<float, 6> rhythmTriodeDrive { 2.366f, 0.42f, 2.816f, 0.598f, 3.076f, 0.842f }; // Rhythm
     float triodeLevelLead = 1.612f, triodeLevelRhythm = 1.298f;
-    bool behavioural = false;    // tests/tools only: Rev2.4 static curves (A/B reference)
+    // Rev3.6 (docs/rev3.6-back-to-rev2.md): false = the Rev2.4 static curves (shipped
+    // tone); true = the Rev3-Rev3.5.1 solved stages (tests/tools A/B reference only).
+    bool solvedTriodes = false;
     double outLpHz = 12000.0;    // power-section / OT bandwidth stand-in (not a preamp part)
     float  outGain = 0.72f;
     float  preGainTrim = 3.0f;   // level into V1B after the Pre Gain network
@@ -333,7 +335,10 @@ struct Voicing5150
     // push-pull (4x 6L6GC), which cancels even order; the old one-sided curve made a
     // DC/sub-bass product (DC mean 0.036, sub-45 Hz -13 dB re total) that smeared
     // palm mutes. Half the asymmetry stays for the single-ended V3A driver / PI.
-    float powerDrive = 2.0f, powerBias = -0.20f, powerPositive = 1.30f, powerNegative = 1.00f;
+    // Rev3.6: back to the Rev2.4 -0.40. The -0.20 retune was made for the solved
+    // triode cascade; with the Rev2.4 curves restored, -0.40 is the voicing Cory
+    // approved (its asymmetry is part of the Rev2.4 grind).
+    float powerDrive = 2.0f, powerBias = -0.40f, powerPositive = 1.30f, powerNegative = 1.00f;
     float powerOut = 0.33f;      // fixed level after the stage
     double powerHpHz = 12.0;
 
@@ -351,7 +356,9 @@ struct Voicing5150
     // centroid fell 363 -> 269 Hz and the 1.5-4 kHz bite sat 1.6 dB lower re total
     // than Rev3.3.3 ("neck pickup"). 47 ohm: +8.0 dB bump, bite back at Rev3.3.3,
     // 60-150 Hz still +0.4 .. +1.0 dB above Rev3.3.3, sub-45 Hz still -6 dB.
-    double zOpen = 47.0;         // open-loop output impedance at the speaker tap, ohms
+    // Rev3.6: back to the Rev2.4 24 ohm (docs/rev3.6-back-to-rev2.md). The 47/86 ohm
+    // values were part of the Rev3.4 low-end bloom that Cory heard as fuzz / neck pickup.
+    double zOpen = 24.0;         // open-loop output impedance at the speaker tap, ohms
 };
 
 inline const Voicing5150& defaultVoicing5150() noexcept
@@ -435,14 +442,14 @@ public:
             x = lp[i].process (x, ch);
             if (s.lp2 > 0.0) x = lp2[i].process (x, ch);
             if (i == 1 && rhythm) x = shelf.process (x, ch);
-            x = voicing.behavioural ? -shape::triode (x * s.drive, s.bias, s.positive, s.negative) * s.attenuation
+            x = ! voicing.solvedTriodes ? -shape::triode (x * s.drive, s.bias, s.positive, s.negative) * s.attenuation
                                     : (float) (tube[i].process (shelfEq[i].process ((double) x, ch) * map[i].inScale, ch) * map[i].outScale); // Rev3 solved stage
             if (i == 0) x = net.process (x, ch) * voicing.preGainTrim
                              * (rhythm ? voicing.rhythmTrim + crunchNow * (voicing.rhythmCrunchTrim - voicing.rhythmTrim) : 1.0f);
             if (i == 1) x *= v2aLoss;
         }
         // Six inversions: same nominal polarity as the input.
-        const auto level = voicing.behavioural ? 1.0f : (rhythm ? voicing.triodeLevelRhythm : voicing.triodeLevelLead);
+        const auto level = ! voicing.solvedTriodes ? 1.0f : (rhythm ? voicing.triodeLevelRhythm : voicing.triodeLevelLead);
         return dc.process (out.process (x, ch) * voicing.outGain * level, ch);
     }
 

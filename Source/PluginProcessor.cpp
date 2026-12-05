@@ -904,6 +904,7 @@ void JuicyboiAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty (stateVersionKey, taper::stateVersion, nullptr);
+    state.setProperty (toneRevisionKey, toneRevision, nullptr);
     for (int a = 0; a < 2; ++a)
         for (int s = 0; s < dsp::CabSim::numSlots; ++s)
             state.setProperty (params::ampIrKey (a, s), cabFiles[(size_t) a][(size_t) s].getFullPathName(), nullptr);
@@ -1026,6 +1027,18 @@ void JuicyboiAudioProcessor::setStateInformation (const void* data, int sizeInBy
                 tree.addChild (child, -1, nullptr);
             }
 
+            // Rev3.6 (docs/rev3.6-back-to-rev2.md): the amp is the Rev2.4 tone again and
+            // the power section defaults to OFF. Sessions saved before Rev3.6 (Rev3.5.x
+            // states have it ON by default, including the Standalone's own saved state)
+            // load with POWER off so they open on the restored tone; the tube choice
+            // and VINT/MDRN stay as saved for when PWR is turned back on.
+            if ((int) tree.getProperty (toneRevisionKey, 0) < toneRevision)
+            {
+                auto child = tree.getChildWithProperty ("id", params::id::rectPower);
+                if (child.isValid())
+                    child.setProperty ("value", 0.0f, nullptr);
+            }
+
             // Any parameter the state does not mention gets its default, even
             // when loading over a processor that was changed (pre-model sessions
             // -> Rectifier; pre-Presence/Resonance sessions -> 0 = their sound).
@@ -1040,6 +1053,7 @@ void JuicyboiAudioProcessor::setStateInformation (const void* data, int sizeInBy
                     }
 
             tree.setProperty (stateVersionKey, taper::stateVersion, nullptr);
+            tree.setProperty (toneRevisionKey, toneRevision, nullptr);
             apvts.replaceState (tree);
 
             for (int a = 0; a < 2; ++a)

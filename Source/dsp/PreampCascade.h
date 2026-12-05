@@ -8,8 +8,8 @@
 
 namespace jb::dsp
 {
-/** Cascaded triode preamp: N x [coupling HP -> solved 12AX7 stage (Rev3:
-    grid conduction, coupling-cap bias shift, inverting) -> plate/Miller LP],
+/** Cascaded triode-style preamp: N x [coupling HP -> gain -> asymmetric
+    soft saturation (inverting, the Rev2.4 curve; Rev3.6 default) -> plate/Miller LP],
     with a Gain pot attenuator between stages. Voiced by a ChannelVoicing.
 
     Intended to run at the oversampled rate. */
@@ -37,8 +37,10 @@ public:
             s = stageHP[(size_t) i].process (s, ch);
             // Common-cathode stages invert polarity; alternating polarity
             // changes how each stage's asymmetry stacks with the next.
-            // Rev3: the solved stage (volts inside; TriodeCalibration maps levels)
-            if (v.behavioural) // Rev2.4 reference curve (tests / tools only)
+            // Rev3.6: the Rev2.4 curve is the shipped stage again; the Rev3.x
+            // solved stage (volts inside; TriodeCalibration maps levels) is an
+            // A/B reference for tests / tools only.
+            if (! v.solvedTriodes)
                 s = -shape::triode (s * st.gain, st.bias, st.posHardness, st.negHardness);
             else
                 s = (float) (tube[(size_t) i].process (shelfEq[(size_t) i].process ((double) s, ch) * map[(size_t) i].inScale, ch) * map[(size_t) i].outScale);
@@ -49,7 +51,7 @@ public:
         }
 
         s = postLP.process (s, ch);
-        return dcBlock.process (s * (v.behavioural ? v.makeup : v.makeup * v.triodeMakeup), ch);
+        return dcBlock.process (s * (v.solvedTriodes ? v.makeup * v.triodeMakeup : v.makeup), ch);
     }
 
 private:

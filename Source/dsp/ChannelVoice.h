@@ -65,15 +65,15 @@ struct ChannelVoicing
     int numStages = 4;
     std::array<TriodeStageVoicing, maxStages> stages {};
 
-    // Rev3: every stage is a solved 12AX7 (TriodeStage) with these parts. The
-    // behavioural gain/bias/hardness above no longer shape the curve: they set
-    // each stage's drive level (TriodeCalibration.h). All Rectifier voices
-    // share the amp's one cascade (V1A -> gain pot -> V2A -> V2B -> V3A).
+    // Rev3.6 (docs/rev3.6-back-to-rev2.md): the gain/bias/hardness curves above
+    // ARE the amp again (the Rev2.4 tone). The Rev3-Rev3.5.1 solved 12AX7 stages
+    // (TriodeStage, these parts, drive levels from TriodeCalibration.h) are kept
+    // only as an A/B reference for tests and tools (solvedTriodes = true).
     std::array<triode::StageParts, maxStages> tubes { triodeparts::rectoV1A(), triodeparts::rectoV2A(),
                                                       triodeparts::rectoV2B(), triodeparts::rectoV3A() };
     std::array<float, maxStages> triodeDrive { 1.0f, 1.0f, 1.0f, 1.0f }; // per-stage drive trim (TriodeCalibration::mapStage)
     float triodeMakeup = 1.0f;  // Rev3 level trim on top of makeup (solved stages only)
-    bool behavioural = false;   // tests/tools only: run the Rev2.4 static curves instead (A/B reference)
+    bool solvedTriodes = false; // Rev3.6: false = Rev2.4 curves (shipped); true = Rev3.x solved stages (tests/tools only)
 
     int    gainPotAfterStage = 0;
     float  gainPotMin = 0.02f;

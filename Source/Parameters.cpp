@@ -313,11 +313,12 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<AudioParameterBool> (pid (PitchSlot::poly), pre + "Pitch Poly", false));
     }
 
-    // Rev3.5 (appended after the PITCH sets): Rectifier power section. New
-    // instances start ON with 6L6 and the Silicon Diode rectifier; states saved
-    // before Rev3.5 are loaded with POWER off (setStateInformation), so old
-    // sessions are bit-identical. Auto-bypassed in Preamp Out. docs/rectifier-power.md
-    layout.add (std::make_unique<AudioParameterBool> (ParameterID { id::rectPower, versionHint }, "Rectifier Power Amp", true));
+    // Rev3.5 (appended after the PITCH sets): Rectifier power section with 6L6 and
+    // the Silicon Diode rectifier. Rev3.6: default OFF (the Rev2.4 amp tone; its
+    // Red v2 4x12 bump is replaced, never doubled, while POWER is on); states saved
+    // before Rev3.6 load with POWER off (setStateInformation). Auto-bypassed in
+    // Preamp Out. docs/rectifier-power.md, docs/rev3.6-back-to-rev2.md
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { id::rectPower, versionHint }, "Rectifier Power Amp", false));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectPowerTubes, versionHint }, "Rectifier Power Tubes",
                                                         StringArray { "6L6", "EL34" }, 0));
     // Rev3.5.1: the rectifier is locked to the Silicon Diode. The Rev3.5.0 Rect Select

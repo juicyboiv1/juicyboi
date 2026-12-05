@@ -86,6 +86,11 @@ public:
         shared input calibration); 3 = Input/Master/Boost Level/Cab Level are
         0–10 knobs; 2 = only Input/Master; absent = 1 = all four in dB. */
     static constexpr const char* stateVersionKey = "jb_state_version";
+    // Rev3.6: tone generation of the saved state (absent = before Rev3.6). States
+    // older than toneRevision load with the Rectifier power section OFF, so every
+    // session comes back on the restored Rev2.4 amp tone (docs/rev3.6-back-to-rev2.md).
+    static constexpr const char* toneRevisionKey = "jb_tone_revision";
+    static constexpr int toneRevision = 36;
 
     //== Cab IR slots (message thread) =========================================
     /** Per amp (0 = Rectifier, 1 = 5150): each amp has its own cab and IR slots.
