@@ -134,3 +134,18 @@ both back exactly where Rev2.4 was. Orange G7 and Rhythm Pre 7 also match Rev2.4
 * `SmokeTest` accepts `JB_ONLY=legacy,perAmp,...` to run a subset while developing.
 
 Do not regenerate the Rev2.4 fixtures from feature code to bless a failure.
+
+## Smoketest, ClickProbe, RealtimeTest (Linux x86-64, Release)
+
+* `juicyboi_smoketest`: **ALL OK** (includes RealtimeTest: block-size invariance 0 diff on
+  5150 / 5150+PITCH / Red v2, ceiling bit-transparent at |x| <= 0.70, amp skipping
+  bit-identical, oversampling 4x/2x/1x, 96/192 kHz level within 0.02 dB of 48 kHz).
+* `juicyboi_clickprobe all`: every render at 32/64/128/256/random blocks equals the
+  512-block render (max diff 0) at 44.1/48/96 kHz for all 12 configurations; 0 heap
+  allocations in processBlock; no sample over 0 dBFS (5150 Pre/Presence 10 peaks 0.961).
+  CPU at 48 kHz / 128 samples: Red v2 mean 4.0 %, p99.9 5.5 %; 5150 Lead mean 5.3-5.4 %,
+  p99.9 6.8-7.6 % of the block period (the static curves are cheaper than the solved stages).
+  The raw third-difference transient counts are of the same order as the Rev3.3.x build
+  (they flag pick attacks out of silence); the Rectifier's largest ratio is higher than
+  with the solved stages because the Rev2.4 curves have a sharper pick edge, which is
+  part of the Rev2.4 sound (Rev3.6 nulls against Rev2.4 there).
