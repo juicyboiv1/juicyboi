@@ -3,12 +3,14 @@
 #include "Filters.h"
 #include "SoftClip.h"
 #include "ChannelVoice.h"
+#include "Triode.h"
+#include "TriodeCalibration.h"
 
 namespace jb::dsp
 {
 /** Cascaded triode-style preamp: N x [coupling HP -> gain -> asymmetric
-    soft saturation (inverting) -> plate/Miller LP], with a Gain pot
-    attenuator between stages. Voiced by a ChannelVoicing.
+    soft saturation (inverting, the Rev2.4 curve; Rev3.6 default) -> plate/Miller LP],
+    with a Gain pot attenuator between stages. Voiced by a ChannelVoicing.
 
     Intended to run at the oversampled rate. */
 class PreampCascade
@@ -16,6 +18,9 @@ class PreampCascade
 public:
     void prepare (double sampleRate, const ChannelVoicing& voicing);
     void reset();
+
+    /** Diagnostics: the solved stage i (bias shift, iterations). */
+    const TriodeStage& stage (int i) const noexcept { return tube[(size_t) i]; }
 
     /** gain01 in 0..1 (the "Gain" knob). Smoothed internally per sample. */
     void setGain (float gain01) noexcept;
@@ -32,7 +37,13 @@ public:
             s = stageHP[(size_t) i].process (s, ch);
             // Common-cathode stages invert polarity; alternating polarity
             // changes how each stage's asymmetry stacks with the next.
-            s = -shape::triode (s * st.gain, st.bias, st.posHardness, st.negHardness);
+            // Rev3.6: the Rev2.4 curve is the shipped stage again; the Rev3.x
+            // solved stage (volts inside; TriodeCalibration maps levels) is an
+            // A/B reference for tests / tools only.
+            if (! v.solvedTriodes)
+                s = -shape::triode (s * st.gain, st.bias, st.posHardness, st.negHardness);
+            else
+                s = (float) (tube[(size_t) i].process (shelfEq[(size_t) i].process ((double) s, ch) * map[(size_t) i].inScale, ch) * map[(size_t) i].outScale);
             s = stageLP[(size_t) i].process (s, ch);
 
             if (i == v.gainPotAfterStage)
@@ -40,7 +51,7 @@ public:
         }
 
         s = postLP.process (s, ch);
-        return dcBlock.process (s * v.makeup, ch);
+        return dcBlock.process (s * (v.solvedTriodes ? v.makeup * v.triodeMakeup : v.makeup), ch);
     }
 
 private:
@@ -48,6 +59,9 @@ private:
     double fs = 44100.0;
 
     OnePole inputTight, postLP, dcBlock;
+    std::array<TriodeStage, ChannelVoicing::maxStages> tube;
+    std::array<triode::StageMap, ChannelVoicing::maxStages> map {};
+    std::array<ShelfEq, ChannelVoicing::maxStages> shelfEq {};
     std::array<OnePole, ChannelVoicing::maxStages> stageHP, stageLP;
 
     float potTarget = 0.5f, potGain = 0.5f, potSmoothCoef = 0.001f;
