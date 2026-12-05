@@ -1,4 +1,5 @@
-// Capture tool for Tests/rect-rev3.4.1-poweroff.f32 (see Tests/PowerOffRender.h).
+// Capture tool for Tests/rect-rev3.4.1-poweroff.f32 (877eca5) and, Rev3.6, Tests/rect-rev2.4-poweroff.f32
+// (built ONCE against the Rev2.4 tree b49d7e0 with Tests/PowerOffRender.h copied in). See Tests/PowerOffRender.h.
 // Built ONCE against the Rev3.4.1 tree (877eca5) as a juce console app:
 //   juicyboi_capture_poweroff <Tests dir> <out.f32>
 #include "PowerOffRender.h"
