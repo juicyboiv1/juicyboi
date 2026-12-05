@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include <cstdio>
+#include <cstdlib>
 
 extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
@@ -49,7 +50,19 @@ int main()
     p->prepareToPlay (sr, bs);
     std::printf ("latency: %d samples\n", p->getLatencySamples());
 
-    int failures = legacyRegression() + modelValidation() + presenceValidation() + resonanceValidation() + levelTaperValidation() + editorValidation() + toneStackValidation() + clipperValidation() + speakerLoadValidation() + amp5150Validation() + perAmpValidation() + preampOutValidation() + triodeValidation() + pedalToneValidation() + tunerValidation() + graphicEqValidation() + cabFilterValidation() + pitchShiftValidation() + rectPowerValidation() + realtimeValidation();
+    // JB_ONLY=legacy,perAmp,... runs only the named validations (development aid;
+    // the full run, with no JB_ONLY, is the release gate).
+    const juce::StringArray only = juce::StringArray::fromTokens (std::getenv ("JB_ONLY") != nullptr ? std::getenv ("JB_ONLY") : "", ",", "");
+    int failures = 0;
+    auto run = [&] (const char* name, int (*fn)()) { if (only.isEmpty() || only.contains (name)) failures += fn(); };
+    run ("legacy", legacyRegression); run ("model", modelValidation); run ("presence", presenceValidation);
+    run ("resonance", resonanceValidation); run ("taper", levelTaperValidation); run ("editor", editorValidation);
+    run ("tonestack", toneStackValidation); run ("clipper", clipperValidation); run ("speaker", speakerLoadValidation);
+    run ("amp5150", amp5150Validation); run ("perAmp", perAmpValidation); run ("preampOut", preampOutValidation);
+    run ("triode", triodeValidation); run ("pedalTone", pedalToneValidation); run ("tuner", tunerValidation);
+    run ("geq", graphicEqValidation); run ("cabFilter", cabFilterValidation); run ("pitch", pitchShiftValidation);
+    run ("rectPower", rectPowerValidation); run ("realtime", realtimeValidation);
+    if (! only.isEmpty()) { std::printf ("%d FAILURES (JB_ONLY subset)\n", failures); return failures == 0 ? 0 : 1; }
     juce::MidiBuffer midi;
 
     {

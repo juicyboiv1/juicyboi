@@ -105,29 +105,29 @@ int perAmpValidation()
             f32.replaceWithData (all.data(), all.size() * sizeof (float));
         f32.loadFileAsData (ref32);
         f3.loadFileAsData (ref3);
-        bool ok = ref.getSize() == per * 4 * sizeof (float) && ref3.getSize() == ref.getSize() && ref31.getSize() == ref.getSize() && ref32.getSize() == ref.getSize();
+        // Rev3.6 (docs/rev3.6-back-to-rev2.md): the Rectifier is the Rev2.4 (= Rev2.3)
+        // amp again, so Boost-off / EQ-off sessions null against what Rev2.3 rendered;
+        // boosted ones keep the Rev3.1 Boost tone stage (within 1 dB), EQ-on ones the
+        // Rev3.2 GEQ-7 circuit (null vs Rev3.2's EQ, within 3 dB of Rev2.3).
+        bool ok = ref.getSize() == per * 4 * sizeof (float) && ref3.getSize() == ref.getSize() && ref32.getSize() == ref.getSize();
         for (int c = 0; ok && c < 4; ++c)
         {
             const auto* r = static_cast<const float*> (ref.getData()) + per * (size_t) c;
             const auto* r3 = static_cast<const float*> (ref3.getData()) + per * (size_t) c;
-            const auto* r31 = static_cast<const float*> (ref31.getData()) + per * (size_t) c;
-            const auto* r32 = static_cast<const float*> (ref32.getData()) + per * (size_t) c;
-            float e = 0.0f, e31 = 0.0f, e32 = 0.0f; double s = 0.0, a = 0.0, s3 = 0.0, s31 = 0.0;
+            float e = 0.0f; double s = 0.0, a = 0.0, s3 = 0.0;
             for (size_t i = 0; i < per; ++i)
             {
                 const auto y = all[per * (size_t) c + i];
-                e = std::max (e, std::abs (y - r3[i]));
-                e31 = std::max (e31, std::abs (y - r31[i]));
-                e32 = std::max (e32, std::abs (y - r32[i]));
-                if (i >= per / 2) { s += (double) r[i] * r[i]; a += (double) y * y; s3 += (double) r3[i] * r3[i]; s31 += (double) r31[i] * r31[i]; }
+                e = std::max (e, std::abs (y - r[i]));
+                if (i >= per / 2) { s += (double) r[i] * r[i]; a += (double) y * y; s3 += (double) r3[i] * r3[i]; }
             }
-            const auto d = 10.0 * std::log10 (a / s), d3 = 10.0 * std::log10 (a / s3), d31 = 10.0 * std::log10 (a / s31);
-            std::printf ("per-amp: Rev2.3 state %d -> Rectifier (%s, EQ %s): null vs Rev3.2 %.9g, vs Rev3.1 %.9g (%+.2f dB), vs Rev3 %.9g (%+.2f dB), level vs Rev2.3 %+.2f dB\n",
-                         c, boosted[c] ? "boost on" : "boost off", eqOn[c] ? "on" : "off", (double) e32, (double) e31, d31, (double) e, d3, d);
-            ok = ok && e32 < 2.0e-6f && (eqOn[c] ? std::abs (d31) < 2.0 : e31 < 2.0e-6f)
-                 && (boosted[c] ? (eqOn[c] || std::abs (d3) < 1.0) : (eqOn[c] || ! (e > 0.0f))) && std::abs (d) < (eqOn[c] ? 3.0 : 1.5) && s > 0.5;
+            const auto d = 10.0 * std::log10 (a / s), d3 = 10.0 * std::log10 (a / s3);
+            std::printf ("per-amp: Rev2.3 state %d -> Rectifier (%s, EQ %s): vs Rev2.3 max error %.3g, level %+.2f dB; vs Rev3 (solved triodes) %+.2f dB\n",
+                         c, boosted[c] ? "boost on" : "boost off", eqOn[c] ? "on" : "off", (double) e, d, d3);
+            ok = ok && s > 0.5 && std::abs (d) < (eqOn[c] ? 3.0 : 1.0)
+                 && (boosted[c] || eqOn[c] ? true : e < 1.0e-5f);
         }
-        check ("Rev2.3 sessions load: Rectifier nulls vs Rev3.2 (EQ-off null vs Rev3.1, EQ-on within 2 dB), within 1.5 dB of Rev2.3 (EQ-on 3 dB)", ok);
+        check ("Rev2.3 sessions load: Rectifier nulls vs Rev2.3 (Boost/EQ off), boosted within 1 dB, EQ-on within 3 dB", ok);
     }
 
     // 2) migration copies the old shared values into the 5150 set

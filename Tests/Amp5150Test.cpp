@@ -124,6 +124,7 @@ int amp5150Validation()
         // (it was 3.1 dB); LeadResonance itself still adds up to +9.2 dB of low end.
         // Rev3.4.1: zOpen 86 -> 47 ohm (docs/tone-fuzz.md): Resonance 0 bump +8.0 dB,
         // kept below +9 dB so the post-distortion 4x12 boom cannot bury the bite again.
+        // Rev3.6 (docs/rev3.6-back-to-rev2.md): back to the Rev2.4 zOpen 24 ohm: +5.4 dB.
         check ("speaker bump grows with Resonance (Resonance acts at the cab peak)", rising && bump10 > bump0 + 2.5 && bump0 > 0.5 && bump0 < 9.0);
     }
     // 6) Post Gain taper: 0 = silent, 10 = full, 5 = -20.8 dB

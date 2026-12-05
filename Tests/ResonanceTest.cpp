@@ -282,61 +282,37 @@ int resonanceValidation()
             juce::FileOutputStream os (fx341);
             for (auto v : all) os.writeFloat (v);
         }
-        auto r341 = open ("lead-rev3.4.1.f32");
-        const bool rev341Ok = r341 != nullptr && r341->getTotalLength() == (juce::int64) (all.size() * sizeof (float));
-        auto r34 = open ("lead-rev3.4.f32");
-        const bool rev34Ok = r34 != nullptr && r34->getTotalLength() == (juce::int64) (all.size() * sizeof (float));
-        auto r32 = open ("lead-rev3.2.f32");
-        const bool rev32Ok = r32 != nullptr && r32->getTotalLength() == (juce::int64) (all.size() * sizeof (float));
-        auto r31 = open ("lead-rev3.1.f32");
-        bool rev3Ok = r31 != nullptr && r31->getTotalLength() == (juce::int64) (all.size() * sizeof (float));
-        auto r3 = open ("lead-rev3.f32"), r23 = open ("lead-rev2.3.f32"), r24 = open ("lead-rev2.4.f32");
+        // Rev3.6 (docs/rev3.6-back-to-rev2.md): the amps are the Rev2.4 tone again.
+        // Configurations without Boost/EQ (0: 5150 defaults, 3: Red v2) must null
+        // against Rev2.4 (lead-rev2.4.f32; Red v2 = lead-rev2.3.f32, bit-identical in
+        // Rev2.4). Boosted / EQ configurations keep the Rev3.1 component-level Boost
+        // and the Rev3.2 GEQ-7 circuit on purpose: within 1.5 dB of Rev2.4.
+        // Rev3.4.1 (last solved-triode 5150) is printed for reference only.
+        auto r341 = open ("lead-rev3.4.1.f32"), r23 = open ("lead-rev2.3.f32"), r24 = open ("lead-rev2.4.f32");
         const auto bytes = (juce::int64) (all.size() * sizeof (float));
-        bool nullOk = r3 != nullptr && r3->getTotalLength() == bytes;
-        bool levelOk = r23 != nullptr && r24 != nullptr && r23->getTotalLength() == bytes && r24->getTotalLength() == bytes;
-        for (int c = 0; nullOk && levelOk && c < leadfixture::numConfigs; ++c)
+        bool okFiles = r341 != nullptr && r23 != nullptr && r24 != nullptr && r341->getTotalLength() == bytes
+                       && r23->getTotalLength() == bytes && r24->getTotalLength() == bytes;
+        bool nullOk = okFiles, levelOk = okFiles;
+        for (int c = 0; okFiles && c < leadfixture::numConfigs; ++c)
         {
-            float e3 = 0.0f, e31 = 0.0f, e32 = 0.0f, e34 = 0.0f, e341 = 0.0f; bool fin = true; double a = 0, b = 0, a3 = 0, b3 = 0, b31 = 0, b32 = 0, b34 = 0;
+            float e = 0.0f; bool fin = true; double a = 0, b = 0, b341 = 0;
             for (size_t i = 0; i < perConfig; ++i)
             {
                 const auto f = all[(size_t) c * perConfig + i];
-                const auto x3 = r3->readFloat(), x23 = r23->readFloat(), x24 = r24->readFloat();
-                const auto x31 = rev3Ok ? r31->readFloat() : 0.0f;
-                const auto x32 = rev32Ok ? r32->readFloat() : 0.0f;
-                const auto x34 = rev34Ok ? r34->readFloat() : 0.0f;
-                const auto x341 = rev341Ok ? r341->readFloat() : 0.0f;
-                e34 = std::max (e34, std::abs (f - x34));
-                e341 = std::max (e341, std::abs (f - x341));
-                if (i >= perConfig / 2) b34 += (double) x34 * x34;
-                if (i >= perConfig / 2) b32 += (double) x32 * x32;
-                e31 = std::max (e31, std::abs (f - x31));
-                e32 = std::max (e32, std::abs (f - x32));
-                if (i >= perConfig / 2) b31 += (double) x31 * x31;
-                if (i >= perConfig / 2) { a3 += (double) f * f; b3 += (double) x3 * x3; }
+                const auto x23 = r23->readFloat(), x24 = r24->readFloat(), x341 = r341->readFloat();
                 const auto ref = c < 3 ? x24 : x23;
                 fin = fin && std::isfinite (f);
-                e3 = std::max (e3, std::abs (f - x3));
-                if (i >= perConfig / 2) { a += (double) f * f; b += (double) ref * ref; }
+                e = std::max (e, std::abs (f - ref));
+                if (i >= perConfig / 2) { a += (double) f * f; b += (double) ref * ref; b341 += (double) x341 * x341; }
             }
             const auto d = 10.0 * std::log10 (a / b);
-            const auto d3 = 10.0 * std::log10 (a3 / b3);
-            const auto d31 = 10.0 * std::log10 (a / b31);
-            const auto d32 = 10.0 * std::log10 (a / b32);
-            const auto d34 = 10.0 * std::log10 (a / b34);
-            const bool boosted = c == 1 || c == 2 || c == 4;
-            const bool eqOn = c == 1 || c == 4;
-            std::printf ("fixture config %d (%s%s%s): null vs Rev3.4.1 %.9g, vs Rev3.4 %.9g (%+.2f dB), vs Rev3.2 %.9g (%+.2f dB), vs Rev3.1 %.9g (%+.2f dB), vs Rev3 %.9g (%+.2f dB), level vs Rev2.4 %+.2f dB\n", c,
-                         c < 3 ? "5150" : (c == 3 ? "Red v2" : "Orange"), boosted ? ", boost" : "", eqOn ? ", EQ" : "",
-                         (double) e341, (double) e34, d34, (double) e32, d32, (double) e31, d31, (double) e3, d3, d);
-            if (c < 3)
-                nullOk = nullOk && fin && rev341Ok && rev34Ok && e341 < 2.0e-6f && std::abs (d34) < 1.5 && std::abs (d32) < 1.5;
-            else
-                nullOk = nullOk && fin && e32 < 2.0e-6f && e34 < 2.0e-6f
-                         && (eqOn ? std::abs (d31) < 2.0 : e31 < 2.0e-6f)
-                         && (boosted ? (eqOn || std::abs (d3) < 1.0) : ! (e3 > 0.0f));
-            levelOk = levelOk && std::abs (d) < 1.5;
+            const bool plain = c == 0 || c == 3;
+            std::printf ("fixture config %d (%s%s): vs Rev2.4 max error %.3g, level %+.2f dB; vs Rev3.4.1 %+.2f dB\n", c,
+                         c < 3 ? "5150" : (c == 3 ? "Red v2" : "Orange"), plain ? "" : ", boost/EQ", (double) e, d, 10.0 * std::log10 (a / b341));
+            if (plain) nullOk = nullOk && fin && e < 1.0e-5f;
+            levelOk = levelOk && fin && std::abs (d) < 1.5;
         }
-        check ("5150 configs null vs Rev3.4.1 (within 1.5 dB of Rev3.4 and Rev3.2); Rectifier ones null vs Rev3.4/3.2/3.1, Boost-off bit-identical to Rev3", nullOk && rev3Ok && rev32Ok && rev34Ok && rev341Ok);
+        check ("Rev3.6: 5150 defaults and Red v2 null vs Rev2.4", nullOk);
         check ("every configuration within 1.5 dB of Rev2.4", levelOk);
     }
 

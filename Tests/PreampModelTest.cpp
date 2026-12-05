@@ -24,13 +24,16 @@ static void parameter (JuicyboiAudioProcessor& p, const char* id, float v)
 
 int legacyRegression()
 {
-    juce::File file (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.f32");
+    // Rev3.6 (docs/rev3.6-back-to-rev2.md): the Rectifier is the Rev2.4 amp again.
+    // rect-rev2.3.f32 is the Rev2.4 Rectifier (Rev2.4 left it bit-identical to Rev2.3).
+    // Boost off must null against it; boosted configs keep the Rev3.1 component-level
+    // Boost tone/level stage, so they are held to a level window instead.
     std::vector<float> result;
     for (int voice = 0; voice < 3; ++voice)
         for (int boost = 0; boost < 3; ++boost)
         {
             JuicyboiAudioProcessor p;
-            parameter (p, "rect_power", 0.0f); // Rev3.5: Rev3-era fixture, power section off
+            parameter (p, "rect_power", 0.0f); // Rev3.6 default (power section off)
             parameter (p, "channel", voice == 2 ? 1.0f : 0.0f);
             parameter (p, "red_voice", voice == 1 ? 1.0f : 0.0f);
             parameter (p, "od_enable", boost == 0 ? 0.0f : 1.0f);
@@ -55,62 +58,31 @@ int legacyRegression()
     const char* names[] = { "Red v1", "Red v2", "Orange" };
     const char* boosts[] = { "Boost off", "OD-808", "SD-1" };
     const size_t per = 32 * 256;
-    juce::File file31 (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.1.f32");
-    if (std::getenv ("JB_CAPTURE_REV31") != nullptr && ! file31.existsAsFile())
-    {
-        juce::FileOutputStream os (file31);
-        for (auto v : result) os.writeFloat (v);
-    }
-    auto in = file31.createInputStream();
-    auto in3 = file.createInputStream();
-    float error = 0.0f, errorOff = 0.0f;
-    bool finite = in != nullptr && in3 != nullptr && in->getTotalLength() == (juce::int64) (result.size() * sizeof (float))
-                  && in3->getTotalLength() == in->getTotalLength();
-    bool rev3LevelOk = finite;
+    juce::File f24 (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev2.3.f32");   // Rev2.4 Rectifier
+    juce::File f31 (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.1.f32");   // Rev3.1-3.5.1 (solved triodes), info only
+    auto in = f24.createInputStream();
+    auto in31 = f31.createInputStream();
+    bool finite = in != nullptr && in31 != nullptr && in->getTotalLength() == (juce::int64) (result.size() * sizeof (float));
+    float errorOff = 0.0f;
+    bool levelOk = finite;
     for (size_t c = 0; finite && c < 9; ++c)
     {
-        double a = 0, b = 0;
+        double a = 0, b = 0, r3 = 0;
         for (size_t i = 0; i < per; ++i)
         {
             const auto y = result[c * per + i];
-            const auto r31 = in->readFloat(), r3 = in3->readFloat();
-            finite = finite && std::isfinite (y) && std::isfinite (r31);
-            error = std::max (error, std::abs (y - r31));
-            if (c % 3 == 0) errorOff = std::max (errorOff, std::abs (y - r3));
-            if (i >= per / 2) { a += (double) y * y; b += (double) r3 * r3; }
+            const auto r = in->readFloat(), q = in31->readFloat();
+            finite = finite && std::isfinite (y);
+            if (c % 3 == 0) errorOff = std::max (errorOff, std::abs (y - r));
+            if (i >= per / 2) { a += (double) y * y; b += (double) r * r; r3 += (double) q * q; }
         }
-        if (c % 3 != 0)
-        {
-            const auto d = 10.0 * std::log10 (a / b);
-            std::printf ("Rev3.1 vs Rev3 level: %-6s %-9s %+.2f dB\n", names[c / 3], boosts[c % 3], d);
-            rev3LevelOk = rev3LevelOk && std::abs (d) < 1.0;
-        }
+        const auto d = 10.0 * std::log10 (a / b);
+        std::printf ("Rev3.6 vs Rev2.4 level: %-6s %-9s %+.2f dB   (vs Rev3.1-3.5.1 solved triodes %+.2f dB)\n",
+                     names[c / 3], boosts[c % 3], d, 10.0 * std::log10 (a / r3));
+        levelOk = levelOk && std::abs (d) < (c % 3 == 0 ? 0.01 : 1.0);
     }
-    std::printf ("Rectifier Rev3.1 fixture null: %zu samples, max error %.9g %s\n",
-                 result.size(), (double) error, finite && error < 2.0e-6f ? "ok" : "FAIL");
-    std::printf ("Rectifier Boost-off vs Rev3 fixture (bit-identical): max error %.9g %s\n",
-                 (double) errorOff, finite && ! (errorOff > 0.0f) ? "ok" : "FAIL");
-    std::printf ("Rectifier boosted configs within 1 dB of Rev3: %s\n", rev3LevelOk ? "ok" : "FAIL");
-
-    // Level vs Rev2.4 (rect-rev2.3.f32: the Rectifier was bit-identical in Rev2.4)
-    bool levelOk = true;
-    {
-        juce::File old (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev2.3.f32");
-        auto ref = old.createInputStream();
-        levelOk = ref != nullptr;
-        for (size_t c = 0; ref && c < 9; ++c)
-        {
-            double a = 0, b = 0;
-            for (size_t i = 0; i < per; ++i)
-            {
-                const auto r = (double) ref->readFloat();
-                if (i >= per / 2) { a += (double) result[c * per + i] * result[c * per + i]; b += r * r; }
-            }
-            const auto d = 10.0 * std::log10 (a / b);
-            std::printf ("Rev3 vs Rev2.4 level: %-6s %-9s %+.2f dB\n", names[c / 3], boosts[c % 3], d);
-            levelOk = levelOk && std::abs (d) < 1.5;
-        }
-    }
-    std::printf ("Rev3 level within 1.5 dB of Rev2.4 for every Rectifier voice/boost: %s\n", levelOk ? "ok" : "FAIL");
-    return finite && error < 2.0e-6f && ! (errorOff > 0.0f) && rev3LevelOk && levelOk ? 0 : 1;
+    const bool nullOk = finite && errorOff < 1.0e-5f;
+    std::printf ("Rectifier Boost-off nulls vs Rev2.4 (rect-rev2.3.f32): max error %.3g %s\n", (double) errorOff, nullOk ? "ok" : "FAIL");
+    std::printf ("Rectifier boosted configs within 1 dB of Rev2.4 (Rev3.1 Boost tone stage kept): %s\n", levelOk ? "ok" : "FAIL");
+    return nullOk && levelOk ? 0 : 1;
 }

@@ -1,5 +1,5 @@
 // Rev3.4.1 fuzz investigation: full-chain A/B renderer.
-// usage: juicyboi_fullrender <outdir> <sr> <block> <cab 0|1> [stateDirIn]
+// usage: juicyboi_fullrender <outdir> <sr> <block> <cab 0|1> [stateDirIn|-] [inCh] [varBlock]   (env JB_FR_ONLY=cfg,cfg)
 // For each config renders chugE/gallopD/openE/leadLick through the FULL default chain
 // (only the amp/gain params set; cab per arg; everything else at the build's defaults),
 // writes <outdir>/<cfg>-<sig>.f32 and <outdir>/<cfg>.state (getStateInformation).
@@ -13,6 +13,7 @@
 #include <vector>
 #include <fstream>
 #include <iterator>
+#include <cstdlib>
 
 extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 namespace {
@@ -72,6 +73,10 @@ std::vector<Cfg> configs()
         { "orgoff", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 0); } },
         { "orgmod", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 1); setParam (p, "rect_power_tubes", 0); setParam (p, "rect_mode", 0); } },
         { "orgvint", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 1); setParam (p, "rect_power_tubes", 0); setParam (p, "rect_mode", 1); } },
+        // Rev3.6 (back to Rev2.4): Orange and 5150 Rhythm references (power section off where it exists)
+        { "org7", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 1); setParam (p, "pre_gain", 7); setParam (p, "rect_power", 0); } },
+        { "org9", [] (auto& p) { setParam (p, "preamp_model", 0); setParam (p, "channel", 1); setParam (p, "pre_gain", 9); setParam (p, "rect_power", 0); } },
+        { "rhy7", [] (auto& p) { setParam (p, "preamp_model", 1); setParam (p, "m5150_channel", 0); setParam (p, "m5150_rhythm_pre", 7); } },
         { "lead7", [] (auto& p) { setParam (p, "preamp_model", 1); setParam (p, "m5150_channel", 1); setParam (p, "m5150_lead_pre", 7); } },
         { "lead9", [] (auto& p) { setParam (p, "preamp_model", 1); setParam (p, "m5150_channel", 1); setParam (p, "m5150_lead_pre", 9); } },
     };
@@ -85,8 +90,11 @@ int main (int argc, char** argv)
     std::string stIn = argc > 5 ? argv[5] : ""; if (stIn == "-") stIn.clear();
     const int inCh = argc > 6 ? std::atoi (argv[6]) : 1; const bool varBlock = argc > 7 && std::atoi (argv[7]) != 0;
     juce::Random rng (1234);
+    // optional: JB_FR_ONLY=cfgA,cfgB renders only those configs
+    const juce::String only (std::getenv ("JB_FR_ONLY") != nullptr ? std::getenv ("JB_FR_ONLY") : "");
     for (const auto& c : configs())
     {
+        if (only.isNotEmpty() && ! juce::StringArray::fromTokens (only, ",", "").contains (c.name)) continue;
         std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
         p->setPlayConfigDetails (inCh, 2, sr, bs);
         if (stIn.empty())

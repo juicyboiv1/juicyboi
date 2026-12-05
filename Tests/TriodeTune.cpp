@@ -1,5 +1,5 @@
 // Rev3 drive-staging probe: the solved triode cascades vs the Rev2.4 static
-// curves (same voicing, `behavioural = true`), cascade output only (before the
+// curves (same voicing, `solvedTriodes = false`), cascade output only (before the
 // tone stack), at the 4x rate of 48 kHz. Plain C++, no JUCE.
 // usage: juicyboi_triode_tune <red2|red1|orange|lead|rhythm> [d0 d1 d2 ... per-stage drive trims]
 //        juicyboi_triode_tune <voice> search    -> coordinate search on the trims
@@ -73,7 +73,7 @@ M run (Voice v, bool behavioural, const std::vector<double>& drive, double gain,
     const long settle = (long) (0.4 * fs), len = (long) (fs * 50.0 / f0) ; // 50 whole cycles
     if (v.is5150)
     {
-        v.v5.behavioural = behavioural;
+        v.v5.solvedTriodes = ! behavioural;
         for (size_t i = 0; i < drive.size() && i < 6; ++i) (v.rhythm ? v.v5.rhythmTriodeDrive[i] : v.v5.triodeDrive[i]) = (float) drive[i];
         Cascade5150 c; c.configure (v.v5, v.rhythm); c.setPreGain ((float) gain); c.prepare (fs); c.snap();
         for (long i = 0; i < settle + len; ++i)
@@ -85,7 +85,7 @@ M run (Voice v, bool behavioural, const std::vector<double>& drive, double gain,
     }
     else
     {
-        v.cv.behavioural = behavioural;
+        v.cv.solvedTriodes = ! behavioural;
         for (size_t i = 0; i < drive.size() && i < 4; ++i) v.cv.triodeDrive[i] = (float) drive[i];
         PreampCascade c; c.prepare (fs, v.cv); c.setGain ((float) (gain / 10.0)); c.prepare (fs, v.cv);
         for (long i = 0; i < settle + len; ++i)
