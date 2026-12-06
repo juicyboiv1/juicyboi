@@ -1,4 +1,4 @@
-# Rev3.7: a tighter Rectifier (Red v2)
+# Rev3.7 / Rev3.8: a tighter Rectifier (Red v2)
 
 Cory on Rev3.6 (Dec 5 2026): "The 5150 currently is by far the best its been. I want the
 rectifier to be a bit closer in tightness, hi gain juicyness, and agressiveness if possible."
@@ -9,6 +9,148 @@ Rule for every change here: a real Dual Rectifier part (Mesa/Boogie schematic
 switching sheet), kept only if it tightens (shorter LF tail, higher crest, less 60-150 Hz
 mush before the 4x12 bump) without losing more than 0.5 dB above 1.5 kHz versus Rev3.6 and
 without lowering the centroid. The 5150 and Orange must stay bit-identical to Rev3.6.
+
+## Rev3.8 (branch feature/rev3.8-v1a-hybrid): hybrid V1A
+
+Cory on Rev3.7.0: "V1A introduced some flubbyness and neck pickup sound back into the amps.
+Less aggressive again. Is there a compromise to keep the aggression while gaining the more
+realistic amp like breath with V1A?" Rev3.8 keeps the Rev2.4 `shape::triode` curve for V1A
+(its transfer and harmonics, the aggressive part) and adds only the solved stage's slow
+dynamics, as a slowly varying offset on the curve's bias (`HybridBias`, ChannelVoice.h;
+`PreampCascade::hybridV1A`). No linear path is added (both envelopes follow EVEN, rectified
+quantities, and `shape::triode` subtracts curve(bias) with the same offset bias), so there is
+no cathode-shelf LF loss and no LF gain: the flub can't come back through it.
+
+Parts (Rev E preamp sheet RF-1F, `TriodeParts` rectoV1A / rectoV2A, docs/triode.md section 2):
+
+| term | what | time constants | strength at amount 1 |
+|---|---|---|---|
+| cathode | R291 1.8K / C31 1µF: the bias walks with the mean plate-current change (even part of the stage's current) | attack Ck·(Rk ‖ (Ra+rp)/(µ+1)) = 1µF·(1.8K ‖ 2.80K) = 1.10 ms; release Ck·Rk = 1.8 ms | kCath = 2K = 1.21 (K = wp/wz − 1 = 0.606, the V1A shelf's loop gain) |
+| grid / coupling | V1A is DC-coupled (R10K series, 1M to ground: no cap, no bias shift at its own grid). The slow shift is at the next coupling: V1A plate (220K ‖ rp = 48K) → C21 .02µF → 1.3M, charged by V2A grid current through the 2.9M wiper path. Overdrive past the curve knee (1/posHardness) shifts V1A colder | attack C21·(48K + 2.9M) = 59 ms; release C21·(48K + 1.3M) = 27 ms | kGrid = 4 (calibration, not a part value) |
+
+**Amount 0.5** (`voicings::redV2()` = `redV2Rev371()` + `rectoV1AHybrid (0.5f)`): the cathode
+term sits exactly at the schematic K. Sweep (amount 0.3 / 0.4 / 0.5 / 0.6 / 0.75 / 1, all pass
+the tone gate): crest peaks at 0.4-0.6 (G7 +0.17..+0.18 dB raw), the pick-level and even-order
+dynamics keep growing with amount, the hard-vs-soft brightness gap shrinks with amount
+(-10 Hz at 0.5, -14 Hz at 1), and at 1 G7 crest drops (-0.08). Sweeps of the two terms alone:
+the cathode term makes hard picks brighter but more compressed, the grid term gives hard picks
+more level and less brightness; 2K / 4 at 0.5 is the balance point.
+
+Gate against Rev3.7.1 (amount 0.5): 60-150 Hz +0.01 / +0.00 dB (limit +0.3), centroid -1 / -1 Hz
+(limit -10), 1.5-4k -0.00 / -0.02 dB and 4-6k +0.01 / -0.02 dB (limit -0.3), crest +0.18 / +0.08 dB
+raw and +0.01 / -0.01 dB through the cab stand-in (limit -0.2), palm LF decay -0.01 ms, LF tail
+-0.02 / 0.00 ms (not longer). Dynamics (`JB_FR_PICK=1`, `tools/tone/pick_dyn.py`): hard-vs-soft
+level +0.48 vs +0.40 dB (G7), +0.20 vs +0.18 dB (G9); hard-vs-soft even/odd harmonic ratio
++3.52 vs +3.14 dB (G7), +3.28 vs +3.04 dB (G9). Bias recovery (smoketest `hybrid`, the Red v2
+cascade at 192 kHz): a hard E2 pick moves the V1A bias by 0.167 curve units, a soft pick by
+0.010; it is back under 0.1 % 150 ms after the mute (27 ms release). Not every pick number
+rises: the hard-vs-soft centroid gap is 40.8 vs 50.3 Hz (G7) and 60.9 vs 63.7 Hz (G9), and
+the >1.5 kHz gap 1.66 vs 1.89 / 2.31 vs 2.44 dB, i.e. hard picks get more level and more
+even-order weight, not more fizz. The output-level recovery after a hard pick (post 20 / 100 ms)
+does not move at G7 / G9 (the V2A/V2B clippers behind V1A swamp it); the bias recovery is
+measured directly instead.
+
+The four-way table (48 kHz, 256-sample blocks, cab off unless "cab" = the JB_CAB stand-in;
+Rev3.6 = tag rev3.6.0 voicing, Rev3.7.0 = solved V1A, Rev3.7.1 = V3A + PI, Rev3.8 = Rev3.7.1 +
+hybrid V1A 0.5, 5150 = Lead at the same Gain):
+
+### raw G7
+| metric | R3.6 | R3.7.0 | R3.7.1 | R3.8 | 5150 |
+|---|---|---|---|---|---|
+| 60-150 | -19.22 | -20.69 | -19.84 | -19.83 | -19.14 |
+| 150-500 | -21.09 | -19.91 | -20.38 | -20.37 | -21.66 |
+| 1.5-4k | -27.92 | -26.72 | -26.99 | -26.99 | -28.88 |
+| 4-6k | -36.06 | -34.88 | -35.10 | -35.09 | -37.52 |
+| 6-10k | -39.85 | -38.80 | -38.90 | -38.91 | -40.39 |
+| centroid Hz | 436 | 530 | 498 | 497 | 424 |
+| lick centroid Hz | 1600 | 1625 | 1609 | 1608 | 1350 |
+| crest dB | 7.51 | 7.80 | 7.82 | 8.00 | 6.92 |
+| LF tail -40 ms | 20.35 | 17.21 | 18.92 | 18.90 | 20.65 |
+| palm LF decay ms | 15.14 | 14.20 | 14.78 | 14.77 | 16.25 |
+| palm gap LF dB | -23.84 | -23.01 | -22.32 | -22.35 | -19.69 |
+| palm punch dB | -0.71 | -0.44 | -0.78 | -0.75 | -0.99 |
+| palm crest dB | 7.36 | 7.30 | 6.84 | 6.80 | 5.76 |
+### cab G7
+| metric | R3.6 | R3.7.0 | R3.7.1 | R3.8 | 5150 |
+|---|---|---|---|---|---|
+| 60-150 | -16.96 | -18.28 | -17.50 | -17.49 | -16.86 |
+| 150-500 | -19.55 | -18.41 | -18.86 | -18.85 | -20.21 |
+| 1.5-4k | -25.69 | -24.49 | -24.77 | -24.77 | -26.65 |
+| 4-6k | -37.01 | -35.79 | -36.04 | -36.03 | -38.49 |
+| 6-10k | -45.92 | -44.96 | -44.99 | -45.00 | -46.72 |
+| centroid Hz | 364 | 443 | 414 | 414 | 349 |
+| lick centroid Hz | 1520 | 1538 | 1526 | 1525 | 1270 |
+| crest dB | 9.85 | 10.91 | 10.48 | 10.49 | 8.22 |
+| LF tail -40 ms | 23.85 | 22.92 | 23.38 | 23.38 | 26.31 |
+| palm LF decay ms | 18.76 | 17.68 | 18.20 | 18.19 | 19.15 |
+| palm gap LF dB | -14.92 | -16.20 | -15.50 | -15.53 | -13.96 |
+| palm punch dB | -1.07 | -0.25 | -0.73 | -0.68 | -0.54 |
+| palm crest dB | 7.68 | 8.26 | 7.84 | 7.85 | 7.30 |
+### pick G7
+```
+                         R3.6     R3.7.0     R3.7.1       R3.8
+hard-soft dB             0.26       0.32       0.40       0.48
+hard-soft cent Hz       45.37      56.35      50.32      40.76
+hard-soft HF dB          2.06       1.49       1.89       1.66
+hard-soft even/odd dB       3.86       0.27       3.14       3.52
+post  20ms dB           -0.01      -0.06      -0.03      -0.02
+post 100ms dB            0.06      -0.02       0.00       0.00
+post 250ms dB            0.00      -0.00      -0.00      -0.00
+post 500ms dB            0.01       0.01       0.01       0.01
+```
+### raw G9
+| metric | R3.6 | R3.7.0 | R3.7.1 | R3.8 | 5150 |
+|---|---|---|---|---|---|
+| 60-150 | -18.65 | -19.95 | -19.12 | -19.12 | -17.54 |
+| 150-500 | -20.78 | -19.47 | -20.07 | -20.06 | -21.33 |
+| 1.5-4k | -27.68 | -26.17 | -26.78 | -26.80 | -30.03 |
+| 4-6k | -35.74 | -34.20 | -34.84 | -34.86 | -38.84 |
+| 6-10k | -39.34 | -37.99 | -38.42 | -38.43 | -41.35 |
+| centroid Hz | 430 | 531 | 484 | 483 | 325 |
+| lick centroid Hz | 1568 | 1645 | 1574 | 1572 | 1155 |
+| crest dB | 7.02 | 7.21 | 7.55 | 7.63 | 5.99 |
+| LF tail -40 ms | 26.19 | 16.21 | 17.35 | 17.35 | 28.88 |
+| palm LF decay ms | 15.75 | 14.88 | 15.35 | 15.34 | 17.33 |
+| palm gap LF dB | -17.42 | -17.77 | -16.71 | -16.74 | -16.87 |
+| palm punch dB | -0.96 | -0.89 | -1.12 | -1.09 | -1.32 |
+| palm crest dB | 6.97 | 7.16 | 6.56 | 6.50 | 5.13 |
+### cab G9
+| metric | R3.6 | R3.7.0 | R3.7.1 | R3.8 | 5150 |
+|---|---|---|---|---|---|
+| 60-150 | -16.37 | -17.57 | -16.77 | -16.78 | -15.30 |
+| 150-500 | -19.24 | -17.96 | -18.55 | -18.53 | -19.89 |
+| 1.5-4k | -25.45 | -23.94 | -24.56 | -24.58 | -27.83 |
+| 4-6k | -36.72 | -35.14 | -35.81 | -35.83 | -39.84 |
+| 6-10k | -45.43 | -44.09 | -44.52 | -44.53 | -47.66 |
+| centroid Hz | 357 | 441 | 399 | 398 | 270 |
+| lick centroid Hz | 1481 | 1547 | 1485 | 1483 | 1102 |
+| crest dB | 9.78 | 10.14 | 10.11 | 10.10 | 8.08 |
+| LF tail -40 ms | 26.27 | 23.69 | 24.42 | 24.42 | 30.31 |
+| palm LF decay ms | 22.97 | 21.90 | 22.49 | 22.49 | 19.93 |
+| palm gap LF dB | -10.66 | -11.58 | -10.92 | -10.95 | -11.19 |
+| palm punch dB | -1.40 | -0.70 | -1.14 | -1.10 | -1.02 |
+| palm crest dB | 7.34 | 7.74 | 7.51 | 7.51 | 6.68 |
+### pick G9
+```
+                         R3.6     R3.7.0     R3.7.1       R3.8
+hard-soft dB             0.25       0.08       0.18       0.20
+hard-soft cent Hz       56.45      29.16      63.70      60.89
+hard-soft HF dB          2.63       1.23       2.44       2.31
+hard-soft even/odd dB       2.54       1.24       3.04       3.28
+post  20ms dB            0.19      -0.01       0.06       0.06
+post 100ms dB            0.31       0.10       0.15       0.15
+post 250ms dB           -0.00      -0.00      -0.00      -0.00
+post 500ms dB            0.00       0.01       0.00       0.00
+```
+
+The 5150 Lead / Rhythm and Orange render bit-identical to Rev3.6 at 44.1, 48 and 96 kHz
+(max diff 0), and Red v1 / Orange are bit-identical to Rev3.7.1 in `rev38Regression`.
+
+Fixtures: `rect-rev3.8.f32` (Rectifier only) captured ONCE from the Rev3.8 build with
+`JB_CAPTURE_REV38=1` after the gate, the Rev3.7.1 / Rev3.6 / Rev2.4 nulls and the 5150 / Orange
+bit-identity passed (reason: Red v2 changes on purpose). `rev37Regression` now checks
+`rect-rev3.7.1.f32` through the `rev371RedVoicing` hook (= hybrid amount 0), so Rev3.7.1 still
+nulls. FullRender keys: `r.hyb=<amount>`, `r.hybKc`, `r.hybKg`, `r.rev371=1`, `r.v1a=1`.
 
 ## Rev3.7.1 (Dec 6 2026): V1A off again
 

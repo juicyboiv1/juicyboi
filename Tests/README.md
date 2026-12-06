@@ -1,5 +1,14 @@
 # Headless regression tests
 
+**Rev3.8 (hybrid V1A, docs/rect-tight.md "Rev3.8").** `rev38Regression` (`JB_ONLY=rev38`) checks
+the Rev3.8 Red v2 default against `rect-rev3.8.f32` (Rectifier only, captured ONCE with
+`JB_CAPTURE_REV38=1` after the gate and every older null passed; reason: Red v2 changes on
+purpose), that Red v1 and Orange are bit-identical to Rev3.7.1 and that Red v2 stays within
+0.5 dB of it. `rev37Regression` checks `rect-rev3.7.1.f32` through the
+`JuicyboiAudioProcessor::rev371RedVoicing` hook (hybrid amount 0). `hybridV1ADynamics`
+(`JB_ONLY=hybrid`) checks the V1A bias offset is 0 with amount 0 (output identical to Rev3.7.1),
+moves more on a hard pick than a soft one, and recovers after the pick.
+
 **Rev3.7 (tighter Red v2, docs/rect-tight.md).** Every Rev2.4 / Rev3.6 null below runs on
 the Rev3.6 Red v2 voicing through the `JuicyboiAudioProcessor::rev36RedVoicing` test hook;
 no Rev2.4 or Rev3.6 fixture was regenerated. `rev37Regression` (`JB_ONLY=rev37`) checks the
