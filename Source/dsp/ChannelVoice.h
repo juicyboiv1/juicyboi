@@ -74,6 +74,14 @@ struct ChannelVoicing
     std::array<float, maxStages> triodeDrive { 1.0f, 1.0f, 1.0f, 1.0f }; // per-stage drive trim (TriodeCalibration::mapStage)
     float triodeMakeup = 1.0f;  // Rev3 level trim on top of makeup (solved stages only)
     bool solvedTriodes = false; // Rev3.6: false = Rev2.4 curves (shipped); true = Rev3.x solved stages (tests/tools only)
+    // Rev3.7 (docs/rect-tight.md): per-stage solved 12AX7 (bit i = stage i) on top of the
+    // Rev2.4 curves; 0 = every stage on the Rev2.4 curve (Rev3.6). solvedTriodes = true
+    // still means all four (Rev3.x reference). The per-stage cathode give-back
+    // (ShelfEq fraction, Triode.h cathodeShelf: 0 = bare schematic, 0.8 = Rev3) and
+    // the level trim only act on stages solved through the mask.
+    unsigned solvedStageMask = 0;
+    std::array<double, maxStages> stageShelfCompensation { 0.8, 0.8, 0.8, 0.8 };
+    float solvedMaskLevel = 1.0f;
 
     int    gainPotAfterStage = 0;
     float  gainPotMin = 0.02f;

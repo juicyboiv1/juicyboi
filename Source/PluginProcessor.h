@@ -159,6 +159,10 @@ public:
         warmed endpoint processors. Off in the plugin: only audible cascades run. */
     bool keepAllCascadesWarm = false;
 
+    /** Rev3.7 test hook (docs/rect-tight.md): the Rectifier voicings (0 = Red v2,
+        1 = Orange, 2 = Red v1 legacy). Tools may change them before prepareToPlay. */
+    jb::dsp::ChannelVoicing& rectVoicingForTest (int which) noexcept { return which == 1 ? voicingB : (which == 2 ? voicingAv1 : voicingA); }
+
 private:
     void migrateToPerAmp (juce::ValueTree& tree);
     void updateParameters();

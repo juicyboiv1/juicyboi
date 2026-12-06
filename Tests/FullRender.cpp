@@ -4,6 +4,10 @@
 // (only the amp/gain params set; cab per arg; everything else at the build's defaults),
 // writes <outdir>/<cfg>-<sig>.f32 and <outdir>/<cfg>.state (getStateInformation).
 // If stateDirIn is given, each config's state is restored from <stateDirIn>/<cfg>.state instead.
+// Rev3.7 (docs/rect-tight.md): env JB_FR_PALM=1 adds the "palmE" signal (E2 8ths at 140 bpm,
+// 150 ms hold then a 5 ms palm mute, BassProbe's chug); env JB_FR_VOICE="r.key=v;o.key=v"
+// overrides Rectifier voicing fields before prepareToPlay (r = Red v2, o = Orange; keys in
+// applyVoice()). Without either env var the output is the Rev3.4.1-3.6 FullRender output.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include <cmath>
@@ -47,9 +51,44 @@ std::vector<Sig> signals()
               const double c0 = 4 * q; if (t >= c0 && t < c0 + 1.0) x += string (73.42, t - c0, 2.5, 0.25) + string (110.0, t - c0, 2.5, 0.2) + string (146.83, t - c0, 2.5, 0.18);
               return x; } },
         { "openE", 2.0, [] (double t) { return string (82.41, t, 1.5, 0.35); } },
+        { "palmE", 18 * 60.0 / 140.0 / 2.0, [] (double t) { const double period = 60.0 / 140.0 / 2.0, hold = 0.15; const int hit = (int) (t / period); const double u = t - hit * period;
+              if (hit < 2) return 0.0; double s = 0;
+              for (int k = 1; k <= 24; ++k) s += std::pow ((double) k, -1.1) * std::exp (-u * (8.0 + 6.0 * k)) * std::sin (twoPi * 82.41 * k * u + 0.3 * k);
+              const double att = std::min (1.0, u / 0.002), mute = u < hold ? 1.0 : std::max (0.0, 1.0 - (u - hold) / 0.005);
+              return 0.30 * s * att * mute / 1.6; } },
         { "lick", 2.0, [] (double t) { const double notes[] { 329.6, 392.0, 440.0, 493.9, 587.3, 659.3, 587.3, 493.9 }; const int k = (int) (t / 0.25); const double u = t - k * 0.25;
               return k >= 8 ? 0.0 : string (notes[k], u, 3.0, 0.2); } },
     };
+}
+void applyVoice (JuicyboiAudioProcessor& proc, const juce::String& spec)
+{
+    for (auto item : juce::StringArray::fromTokens (spec, ";", ""))
+    {
+        item = item.trim(); if (item.isEmpty()) continue;
+        auto& v = proc.rectVoicingForTest (item.startsWith ("o.") ? 1 : 0);
+        const auto key = item.fromFirstOccurrenceOf (".", false, false).upToFirstOccurrenceOf ("=", false, false);
+        const auto val = item.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
+        const int i = key.getLastCharacter() - '0';
+        if (key == "inputTight") v.inputTightHpHz = val;
+        else if (key.startsWith ("hp")) v.stages[(size_t) i].couplingHpHz = val;
+        else if (key.startsWith ("lp")) v.stages[(size_t) i].plateLpHz = val;
+        else if (key.startsWith ("gain")) v.stages[(size_t) i].gain = (float) val;
+        else if (key.startsWith ("bias")) v.stages[(size_t) i].bias = (float) val;
+        else if (key == "postLp") v.postLpHz = val;
+        else if (key == "makeup") v.makeup = (float) val;
+        else if (key == "mask") v.solvedStageMask = (unsigned) val;
+        else if (key.startsWith ("shelf")) v.stageShelfCompensation[(size_t) i] = val;
+        else if (key.startsWith ("drive")) v.triodeDrive[(size_t) i] = (float) val;
+        else if (key == "maskLevel") v.solvedMaskLevel = (float) val;
+        else if (key == "spkRes") v.speakerLoad.res = val;
+        else if (key == "spkZo") v.speakerLoad.zout = val;
+        else if (key == "spkF0") v.speakerLoad.f0 = val;
+        else if (key == "spkQ") v.speakerLoad.q = val;
+        else if (key == "recDrive") v.recoveryDrive = (float) val;
+        else if (key == "tmbBass") v.tmb.cb = val;
+        else if (key == "tmbMid") v.tmb.cm = val;
+        else { std::printf ("unknown voice key %s\n", key.toRawUTF8()); std::exit (2); }
+    }
 }
 struct Cfg { const char* name; std::function<void (juce::AudioProcessor&)> set; };
 std::vector<Cfg> configs()
@@ -96,6 +135,7 @@ int main (int argc, char** argv)
     {
         if (only.isNotEmpty() && ! juce::StringArray::fromTokens (only, ",", "").contains (c.name)) continue;
         std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
+        if (const char* vs = std::getenv ("JB_FR_VOICE")) applyVoice (dynamic_cast<JuicyboiAudioProcessor&> (*p), vs);
         p->setPlayConfigDetails (inCh, 2, sr, bs);
         if (stIn.empty())
         {
@@ -111,8 +151,10 @@ int main (int argc, char** argv)
         { juce::MemoryBlock mb; p->getStateInformation (mb);
           if (auto* f = std::fopen ((dir + "/" + c.name + ".state").c_str(), "wb")) { std::fwrite (mb.getData(), 1, mb.getSize(), f); std::fclose (f); }
           if (auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize())) xml->writeTo (juce::File (dir + "/" + c.name + ".xml")); }
+        const bool palm = std::getenv ("JB_FR_PALM") != nullptr;
         for (const auto& s : signals())
         {
+            if (! palm && std::string (s.name) == "palmE") continue;
             p->prepareToPlay (sr, bs);
             p->reset();
             juce::AudioBuffer<float> buf (2, bs); juce::MidiBuffer midi;

@@ -17,7 +17,9 @@ void PreampCascade::prepare (double sampleRate, const ChannelVoicing& voicing)
         stageLP[(size_t) i].setup (OnePole::Type::lowPass,  v.stages[(size_t) i].plateLpHz,    fs);
         const auto& st = v.stages[(size_t) i];
         tube[(size_t) i].prepare (fs, v.tubes[(size_t) i]);
-        const auto sh = tube[(size_t) i].cathodeShelf();
+        // Rev3.7: a stage solved through solvedStageMask uses its own give-back fraction
+        const bool masked = ! v.solvedTriodes && (v.solvedStageMask & (1u << i)) != 0;
+        const auto sh = masked ? tube[(size_t) i].cathodeShelf (v.stageShelfCompensation[(size_t) i]) : tube[(size_t) i].cathodeShelf();
         shelfEq[(size_t) i].setup (sh.wz, sh.wp, fs);
         map[(size_t) i] = triode::mapStage (v.tubes[(size_t) i], st.gain, st.bias, st.posHardness, st.negHardness, (double) v.triodeDrive[(size_t) i]);
     }

@@ -40,7 +40,7 @@ public:
             // Rev3.6: the Rev2.4 curve is the shipped stage again; the Rev3.x
             // solved stage (volts inside; TriodeCalibration maps levels) is an
             // A/B reference for tests / tools only.
-            if (! v.solvedTriodes)
+            if (! v.solvedTriodes && (v.solvedStageMask & (1u << i)) == 0)
                 s = -shape::triode (s * st.gain, st.bias, st.posHardness, st.negHardness);
             else
                 s = (float) (tube[(size_t) i].process (shelfEq[(size_t) i].process ((double) s, ch) * map[(size_t) i].inScale, ch) * map[(size_t) i].outScale);
@@ -51,7 +51,8 @@ public:
         }
 
         s = postLP.process (s, ch);
-        return dcBlock.process (s * (v.solvedTriodes ? v.makeup * v.triodeMakeup : v.makeup), ch);
+        return dcBlock.process (s * (v.solvedTriodes ? v.makeup * v.triodeMakeup
+                                                     : (v.solvedStageMask != 0 ? v.makeup * v.solvedMaskLevel : v.makeup)), ch);
     }
 
 private:
