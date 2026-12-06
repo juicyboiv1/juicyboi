@@ -88,7 +88,7 @@ void applyVoice (JuicyboiAudioProcessor& proc, const juce::String& spec)
         else if (key == "postHp") v.postRecoveryHpHz = val;
         else if (key == "postGain") v.postRecoveryGain = (float) val;
         else if (key == "rev36") v = jb::dsp::voicings::redV2Rev36();
-        else if (key == "v1a") v = jb::dsp::voicings::redV2SolvedV1A();
+        else if (key == "nov1a") v = jb::dsp::voicings::redV2NoV1A();
         else if (key == "kshelf") v.cathodeShelfMask = (unsigned) val;
         else if (key == "tmbBass") v.tmb.cb = val;
         else if (key == "tmbMid") v.tmb.cm = val;

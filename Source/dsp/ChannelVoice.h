@@ -235,8 +235,8 @@ inline ChannelVoicing redV2Rev36()
     return v;
 }
 
-/** Rev3.7 Red v2 (docs/rect-tight.md): the Rev3.6 / Rev2.4 Red v2 above plus two
-    schematic parts it was missing, each kept only after the A/B gate (tighter: shorter
+/** Rev3.7 Red v2 without V1A (tag rev3.7.0-v3a-pi, bdf76c4): the Rev3.6 / Rev2.4 Red v2 above
+    plus two schematic parts it was missing, each kept only after the A/B gate (tighter: shorter
     LF tail, higher crest, less pre-bump 60-150 Hz; no more than 0.5 dB lost above
     1.5 kHz; centroid not lower). Mesa/Boogie Dual Rectifier schematic
     (Boogie_dualrectifier.pdf: preamp sheet RF-1F, power-amp sheet, LDR table):
@@ -253,9 +253,8 @@ inline ChannelVoicing redV2Rev36()
          removes most of that anyway; it mainly frees headroom (peaks -0.9 dB).
     postRecoveryGain restores the Rev3.6 riff level (the two parts take ~1.0 dB,
     mostly low end), so the A/B is not a loudness change.
-    Solved V1A (solvedStageMask bit 0) was measured and is NOT on by default: see
-    redV2SolvedV1A() and docs/rect-tight.md. */
-inline ChannelVoicing redV2()
+    redV2() below adds solved V1A on top (the Rev3.7 default). */
+inline ChannelVoicing redV2NoV1A()
 {
     auto v = redV2Rev36();
     v.cathodeShelfMask = 1u << 3; // 1: V3A R293 1.8K || C33 1uF
@@ -264,16 +263,17 @@ inline ChannelVoicing redV2()
     return v;
 }
 
-/** Rev3.7 listening variant: redV2() plus V1A as a solved 12AX7 stage (R221 220K
-    plate, R291 1.8K / C31 1uF cathode, R211 1M grid, grid current; TriodeParts
-    rectoV1A) mapped onto the Rev2.4 V1A curve's small-signal gain and half-clip point
-    (drive 1), with NO cathode give-back EQ (0 = the bare schematic cathode; neither
-    Rev3's 0.8 nor Rev3.4's 0.2). Through a cab it tightens further (crest +0.4 / +0.0 at G7 / G9,
-    palm-mute gap -0.6 dB, LF tail -0.5..-0.7 ms, centroid +30..40 Hz) but takes
-    another ~1.1 dB out of 60-150 Hz, so it is a separate A/B, not the default. */
-inline ChannelVoicing redV2SolvedV1A()
+/** Rev3.7 Red v2 (default, docs/rect-tight.md): redV2NoV1A() plus V1A as a solved 12AX7 stage
+    (R221 220K plate, R291 1.8K / C31 1uF cathode, R211 1M grid, grid current; TriodeParts
+    rectoV1A, preamp sheet RF-1F) mapped onto the Rev2.4 V1A curve's small-signal gain and
+    half-clip point (drive 1), with NO cathode give-back EQ (0 = the bare schematic cathode;
+    neither Rev3's 0.8 nor Rev3.4's 0.2). It passes the gate (no darkening: centroid +30..40 Hz,
+    >1.5 kHz bands up, LF tail -0.5..-0.7 ms, palm gap -0.6 dB) and costs another ~0.8 dB
+    of 60-150 Hz (-1.1 dB with the cab stand-in); set stageShelfCompensation[0] to 0.5 to give
+    about a third of that back (measured in docs/rect-tight.md). */
+inline ChannelVoicing redV2()
 {
-    auto v = redV2();
+    auto v = redV2NoV1A();
     v.solvedStageMask = 1u << 0;
     v.stageShelfCompensation[0] = 0.0;
     v.solvedMaskDrive[0] = 1.0f;
@@ -282,8 +282,7 @@ inline ChannelVoicing redV2SolvedV1A()
 }
 
 /** Channel 1 — Red (default voicing = v2). */
-// Branch feature/rev3.7-rect-tight-v1a (listening A/B): Red v2 = Rev3.7 + solved V1A.
-inline ChannelVoicing red() { return redV2SolvedV1A(); }
+inline ChannelVoicing red() { return redV2(); }
 
 /** Channel 2 — Orange: vintage / looser Dual Rec–style path.
     Softer TMB (500pF treble cap), fatter low-mids, slightly less gain. */
