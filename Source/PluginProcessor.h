@@ -153,6 +153,9 @@ public:
         (redV2Rev36, = the Rev2.4 Red v2) so the Rev2.4 / Rev3.6 Rectifier fixtures can still
         be checked. Read in prepareToPlay. */
     static inline std::atomic<bool> rev36RedVoicing { false };
+    /** Rev3.8 TEST HOOK: while true (and rev36RedVoicing is false), Red v2 uses the Rev3.7.1
+        voicing (redV2Rev371: no hybrid V1A) so rect-rev3.7.1.f32 can still be checked. */
+    static inline std::atomic<bool> rev371RedVoicing { false };
     /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
     jb::dsp::RectPowerVoicing rectPowerVoicing {};
     /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */

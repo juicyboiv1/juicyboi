@@ -58,6 +58,25 @@ struct TriodeStageVoicing
     float  negHardness;   // -half flattening (cutoff)
 };
 
+/** Rev3.8 hybrid V1A (docs/rect-tight.md "Rev3.8"): the Rev2.4 curve keeps V1A's transfer and
+    harmonics; only the solved stage's slow dynamics are added, as a slowly varying offset on the
+    curve's bias. Both envelopes are driven by EVEN (rectified) quantities, so there is no linear
+    low-frequency path (no cathode-shelf LF loss, no LF gain), and shape::triode removes
+    curve(bias) with the same offset bias, so the offset itself never reaches the output as a
+    step / thump. amount 0 = off (bit-identical to the plain curve).
+      cathode: the bias walks with the mean plate-current change, offset = -kCath * E_k, E_k the
+               even part of the stage's current deviation through the cathode node
+               (attack Ck * (Rk || (Ra + rp) / (mu + 1)), release Ck * Rk).
+      grid:    overdrive past the curve's conduction knee (1 / posHardness) charges a coupling
+               cap that recovers slowly, offset = -kGrid * E_g (colder), attack Cc * (Rs + Rgs), release
+               Cc * (Rs + Rg). */
+struct HybridBias
+{
+    float  amount = 0.0f;                    // 0..1, internal (no parameter)
+    float  kCath = 0.0f, kGrid = 0.0f;       // offsets at amount 1, curve-input units
+    double cathAttackS = 0.0, cathReleaseS = 0.0, gridAttackS = 0.0, gridReleaseS = 0.0;
+};
+
 struct ChannelVoicing
 {
     static constexpr int maxStages = 4;
@@ -86,6 +105,8 @@ struct ChannelVoicing
     // Rev3.7: bit i = stage i (on the Rev2.4 curve) gets its real cathode-bypass
     // shelf as a linear CathodeShelfCut in front of the curve (parts from `tubes`).
     unsigned cathodeShelfMask = 0;
+    // Rev3.8: hybrid V1A slow bias dynamics on stage 0's Rev2.4 curve (amount 0 = off)
+    HybridBias hybridV1A;
 
     int    gainPotAfterStage = 0;
     float  gainPotMin = 0.02f;
@@ -235,7 +256,7 @@ inline ChannelVoicing redV2Rev36()
     return v;
 }
 
-/** Rev3.7.1 Red v2 (default; = tag rev3.7.0-v3a-pi, bdf76c4): the Rev3.6 / Rev2.4 Red v2 above
+/** Rev3.7.1 Red v2 (tag rev3.7.1; = tag rev3.7.0-v3a-pi, bdf76c4; Rev3.8 adds the hybrid V1A on top, redV2() below): the Rev3.6 / Rev2.4 Red v2 above
     plus two schematic parts it was missing, each kept only after the A/B gate (tighter: shorter
     LF tail, higher crest, less pre-bump 60-150 Hz; no more than 0.5 dB lost above
     1.5 kHz; centroid not lower). Mesa/Boogie Dual Rectifier schematic
@@ -255,7 +276,7 @@ inline ChannelVoicing redV2Rev36()
     mostly low end), so the A/B is not a loudness change.
     redV2SolvedV1A() below adds solved V1A on top (the Rev3.7.0 default; Cory heard it as
     flubby / neck-pickup on Dec 6 2026, so Rev3.7.1 went back to this voicing). */
-inline ChannelVoicing redV2()
+inline ChannelVoicing redV2Rev371()
 {
     auto v = redV2Rev36();
     v.cathodeShelfMask = 1u << 3; // 1: V3A R293 1.8K || C33 1uF
@@ -264,7 +285,7 @@ inline ChannelVoicing redV2()
     return v;
 }
 
-/** Rev3.7.0 Red v2 (tag rev3.7.0; A/B reference only since Rev3.7.1): redV2() plus V1A as a solved 12AX7 stage
+/** Rev3.7.0 Red v2 (tag rev3.7.0; A/B reference only since Rev3.7.1): redV2Rev371() plus V1A as a solved 12AX7 stage
     (R221 220K plate, R291 1.8K / C31 1uF cathode, R211 1M grid, grid current; TriodeParts
     rectoV1A, preamp sheet RF-1F) mapped onto the Rev2.4 V1A curve's small-signal gain and
     half-clip point (drive 1), with NO cathode give-back EQ (0 = the bare schematic cathode;
@@ -274,11 +295,48 @@ inline ChannelVoicing redV2()
     about a third of that back (measured in docs/rect-tight.md). */
 inline ChannelVoicing redV2SolvedV1A()
 {
-    auto v = redV2();
+    auto v = redV2Rev371();
     v.solvedStageMask = 1u << 0;
     v.stageShelfCompensation[0] = 0.0;
     v.solvedMaskDrive[0] = 1.0f;
     v.postRecoveryGain = 1.161f;  // +1.30 dB: Rev3.6 riff level
+    return v;
+}
+
+/** Rev3.8 hybrid V1A parameters from the Rev E parts (preamp sheet RF-1F; TriodeParts rectoV1A /
+    rectoV2A, docs/triode.md section 2). 12AX7 at the V1A operating point: mu 100, rp ~62.5K.
+      cathode R291 1.8K || C31 1uF: attack Ck*(Rk || (Ra+rp)/(mu+1)) = 1uF*(1.8K || 2.80K) = 1.10 ms,
+              release Ck*Rk = 1.8 ms. The cathode loop gain is K = wp/wz - 1 = 0.606 (the same K as
+              the 88.4 Hz / 142 Hz V1A shelf), applied only to the even (rectified) current; kCath at
+              amount 1 is 2K, so amount 0.5 puts the cathode term exactly at the schematic K.
+      grid    V1A itself is DC-coupled (10K series, 1M to ground: no cap, so no bias shift at its
+              grid); the slow shift is at the next coupling, V1A plate (220K || rp = 48K) -> C21
+              .02uF -> 1.3M leak, charged by V2A grid current through the 2.9M wiper path (R322
+              2.2M + R241 470K + ~250K wiper): attack C21*(48K + 2.9M) = 59 ms, release
+              C21*(48K + 1.3M) = 27 ms, lumped onto V1A's curve bias (kGrid 1: the overdrive past
+              the knee, duty-weighted by the slow attack, becomes the bias shift). kGrid at amount 1
+              is 4: a calibration, not a part value (the bias-shift depth that one Rev2.4-curve unit
+              of overdrive stands for); measured in docs/rect-tight.md "Rev3.8". */
+inline HybridBias rectoV1AHybrid (float amount)
+{
+    HybridBias h;
+    h.amount = amount;
+    h.kCath = 2.0f * 0.606f;
+    h.kGrid = 4.0f;
+    h.cathAttackS  = 1.0e-6 * (1.8e3 * 2.80e3 / (1.8e3 + 2.80e3));
+    h.cathReleaseS = 1.0e-6 * 1.8e3;
+    h.gridAttackS  = 0.02e-6 * (48.0e3 + 2.9e6);
+    h.gridReleaseS = 0.02e-6 * (48.0e3 + 1.3e6);
+    return h;
+}
+
+/** Rev3.8 Red v2 (default, docs/rect-tight.md "Rev3.8"): Rev3.7.1 (V3A shelf + PI coupling, the
+    Rev2.4 V1A curve) plus the hybrid V1A slow bias dynamics at amount 0.5 (cathode term at the
+    schematic K; tuned against the Rev3.7.1 gate). */
+inline ChannelVoicing redV2()
+{
+    auto v = redV2Rev371();
+    v.hybridV1A = rectoV1AHybrid (0.5f);
     return v;
 }
 

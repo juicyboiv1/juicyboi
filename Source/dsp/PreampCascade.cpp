@@ -26,6 +26,16 @@ void PreampCascade::prepare (double sampleRate, const ChannelVoicing& voicing)
                                             (double) (masked ? v.solvedMaskDrive[(size_t) i] : v.triodeDrive[(size_t) i]));
     }
 
+    // Rev3.8 hybrid V1A envelopes (one-pole coefficients from the part time constants)
+    {
+        const auto& h = v.hybridV1A;
+        hybridOn = h.amount > 0.0f && v.numStages > 0;
+        auto coef = [this] (double tau) { return tau > 0.0 ? (float) (1.0 - std::exp (-1.0 / (tau * fs))) : 1.0f; };
+        kA = coef (h.cathAttackS); kR = coef (h.cathReleaseS);
+        gA = coef (h.gridAttackS); gR = coef (h.gridReleaseS);
+        knee = 1.0f / std::max (0.1f, v.stages[0].posHardness);
+    }
+
     // ~20 ms smoothing for the Gain pot
     potSmoothCoef = (float) (1.0 - std::exp (-1.0 / (0.02 * fs)));
     potGain = potTarget;
@@ -40,6 +50,7 @@ void PreampCascade::reset()
     for (auto& t : tube) t.reset();
     for (auto& e : shelfEq) e.reset();
     for (auto& e : kShelf) e.reset();
+    envK = {}; envG = {}; hyOff = {};
 }
 
 void PreampCascade::setGain (float gain01) noexcept

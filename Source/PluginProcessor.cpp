@@ -122,6 +122,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     const auto osRate = sampleRate * oversampler.getFactor();
 
     if (rev36RedVoicing.load()) voicingA = dsp::voicings::redV2Rev36(); // Rev3.7 test hook
+    else if (rev371RedVoicing.load()) voicingA = dsp::voicings::redV2Rev371(); // Rev3.8 test hook
     lead5.configure (voicing5150, false);
     rhythm5.configure (voicing5150, true);
     lead5.setPreGain (p5LeadPre->load());

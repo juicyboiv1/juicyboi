@@ -56,6 +56,16 @@ std::vector<Sig> signals()
               for (int k = 1; k <= 24; ++k) s += std::pow ((double) k, -1.1) * std::exp (-u * (8.0 + 6.0 * k)) * std::sin (twoPi * 82.41 * k * u + 0.3 * k);
               const double att = std::min (1.0, u / 0.002), mute = u < hold ? 1.0 : std::max (0.0, 1.0 - (u - hold) / 0.005);
               return 0.30 * s * att * mute / 1.6; } },
+        // Rev3.8 (JB_FR_PICK=1): pick dynamics, E2. Four soft picks (0.05) at 0/0.3/0.6/0.9 s, four
+        // hard picks (0.40) at 1.2/1.5/1.8/2.1 s, each muted after 250 ms; then a hard pick at 2.4 s
+        // muted at 2.6 s and soft picks at 2.62/2.70/2.85/3.10 s (recovery).
+        { "pickE", 3.4, [] (double t) { double x = 0;
+              auto hit = [&] (double s0, double amp, double len) { const double u = t - s0; if (u >= 0 && u < len) x += string (82.41, u, 4.0, amp) * std::min (1.0, (len - u) / 0.005); };
+              for (double s0 : { 0.0, 0.3, 0.6, 0.9 }) hit (s0, 0.05, 0.25);
+              for (double s0 : { 1.2, 1.5, 1.8, 2.1 }) hit (s0, 0.40, 0.25);
+              hit (2.4, 0.40, 0.2);
+              for (double s0 : { 2.62, 2.70, 2.85, 3.10 }) hit (s0, 0.05, s0 < 2.8 ? 0.07 : 0.2);
+              return x; } },
         { "lick", 2.0, [] (double t) { const double notes[] { 329.6, 392.0, 440.0, 493.9, 587.3, 659.3, 587.3, 493.9 }; const int k = (int) (t / 0.25); const double u = t - k * 0.25;
               return k >= 8 ? 0.0 : string (notes[k], u, 3.0, 0.2); } },
     };
@@ -89,7 +99,11 @@ void applyVoice (JuicyboiAudioProcessor& proc, const juce::String& spec)
         else if (key == "postGain") v.postRecoveryGain = (float) val;
         else if (key == "rev36") v = jb::dsp::voicings::redV2Rev36();
         else if (key == "v1a") v = jb::dsp::voicings::redV2SolvedV1A();
+        else if (key == "rev371") v = jb::dsp::voicings::redV2Rev371();
         else if (key == "kshelf") v.cathodeShelfMask = (unsigned) val;
+        else if (key == "hyb") v.hybridV1A = jb::dsp::voicings::rectoV1AHybrid ((float) val);
+        else if (key == "hybKc") v.hybridV1A.kCath = (float) val;
+        else if (key == "hybKg") v.hybridV1A.kGrid = (float) val;
         else if (key == "tmbBass") v.tmb.cb = val;
         else if (key == "tmbMid") v.tmb.cm = val;
         else { std::printf ("unknown voice key %s\n", key.toRawUTF8()); std::exit (2); }
@@ -160,6 +174,7 @@ int main (int argc, char** argv)
         for (const auto& s : signals())
         {
             if (! palm && std::string (s.name) == "palmE") continue;
+            if (std::getenv ("JB_FR_PICK") == nullptr && std::string (s.name) == "pickE") continue;
             p->prepareToPlay (sr, bs);
             p->reset();
             juce::AudioBuffer<float> buf (2, bs); juce::MidiBuffer midi;
