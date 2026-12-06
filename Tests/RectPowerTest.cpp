@@ -11,6 +11,7 @@
 #include "PluginProcessor.h"
 #include "PowerOffRender.h"
 #include <cmath>
+#include <string>
 #include <cstdio>
 #include <vector>
 #include <algorithm>
@@ -288,14 +289,15 @@ int rectPowerValidation()
         const auto base = runToggle ("rect_power", false, 1);
         const auto ref2 = maxStep2 (base, 0, base.size());
         for (auto* id : { "rect_power", "rect_power_tubes", "rect_mode" })
-        {
-            const auto y = runToggle (id, true, 1);
-            const auto s2 = maxStep2 (y, 40 * 256, 40 * 256 + 4800);
-            const auto w2 = std::max (maxStep2 (runToggle (id, false, 0), 40 * 256, 40 * 256 + 4800),
-                                      maxStep2 (runToggle (id, false, 1), 40 * 256, 40 * 256 + 4800));
-            check (juce::String ("toggle ") + id + " mid-riff: max 2nd difference " + juce::String (s2, 4) + " <= 1.5x max of riff " + juce::String (ref2, 4) + " / steady states " + juce::String (w2, 4),
-                   finite (y) && s2 <= 1.5 * std::max (ref2, w2));
-        }
+            for (int initial = 1; initial >= (std::string (id) == "rect_power" ? 1 : 0); --initial)
+            {
+                const auto y = runToggle (id, true, initial);
+                const auto s2 = maxStep2 (y, 40 * 256, 40 * 256 + 4800);
+                const auto w2 = std::max (maxStep2 (runToggle (id, false, 0), 40 * 256, 40 * 256 + 4800),
+                                          maxStep2 (runToggle (id, false, 1), 40 * 256, 40 * 256 + 4800));
+                check (juce::String ("toggle ") + id + (initial ? " 1->0" : " 0->1") + " mid-riff: max 2nd difference " + juce::String (s2, 4) + " <= 1.5x max of riff " + juce::String (ref2, 4) + " / steady states " + juce::String (w2, 4),
+                       finite (y) && s2 <= 1.5 * std::max (ref2, w2));
+            }
     }
 
     // 6) block size / host chunking invariance with POWER on
