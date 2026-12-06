@@ -1,5 +1,9 @@
 # Rev3.7: a tighter Rectifier (Red v2)
 
+> **This branch (`feature/rev3.7-rect-tight-v1a`) is the listening variant:** Red v2 =
+> `redV2SolvedV1A()` (Rev3.7 + solved V1A, bare cathode). Fixture `rect-rev3.7-v1a.f32`.
+> The default Rev3.7 is branch `feature/rev3.7-rect-tight`.
+
 Cory on Rev3.6 (Dec 5 2026): "The 5150 currently is by far the best its been. I want the
 rectifier to be a bit closer in tightness, hi gain juicyness, and agressiveness if possible."
 Rev3.6.0 is bookmarked as tag `rev3.6.0` / branch `bookmark/rev3.6.0` (2018179).

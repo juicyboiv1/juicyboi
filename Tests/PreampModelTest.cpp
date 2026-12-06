@@ -103,12 +103,15 @@ int legacyRegression()
     tightness gate passed. Orange (Boost off and boosted) must stay bit-identical to the
     Rev3.6 path, and the Red v2 configs must actually differ from it. (Configs 0-2 are
     Red v1 under the smoketest's legacy red_voice hook, which Rev3.7 does not touch.) */
+// Branch feature/rev3.7-rect-tight-v1a: the fixture is rect-rev3.7-v1a.f32 (the same
+// scenarios rendered ONCE from this branch's Red v2 = redV2SolvedV1A(); Rectifier only,
+// reason: the listening variant adds the solved V1A on purpose).
 int rev37Regression()
 {
     const auto r37 = renderRectRegression();
     std::vector<float> r36;
     { struct G { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~G() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } g; r36 = renderRectRegression(); }
-    const juce::File f (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.7.f32");
+    const juce::File f (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.7-v1a.f32");
     if (std::getenv ("JB_CAPTURE_REV37") != nullptr)
     {
         f.deleteFile();
@@ -131,7 +134,7 @@ int rev37Regression()
         if (c >= 6) orangeDiff = std::max (orangeDiff, d36); else if (c >= 3) redMinDiff = std::min (redMinDiff, d36);
     }
     const bool nullOk = ok && err < 1.0e-5f, orangeOk = ok && orangeDiff == 0.0f, redOk = ok && redMinDiff > 1.0e-3f;
-    std::printf ("Rev3.7 Red v2 default nulls vs rect-rev3.7.f32: max error %.3g %s\n", (double) err, nullOk ? "ok" : "FAIL");
+    std::printf ("Rev3.7+V1A Red v2 default nulls vs rect-rev3.7-v1a.f32: max error %.3g %s\n", (double) err, nullOk ? "ok" : "FAIL");
     std::printf ("Rev3.7 Orange bit-identical to Rev3.6 (diff %.3g): %s\n", (double) orangeDiff, orangeOk ? "ok" : "FAIL");
     std::printf ("Rev3.7 Red v2 configs differ from Rev3.6 (min max-diff %.3g): %s\n", (double) redMinDiff, redOk ? "ok" : "FAIL");
     return nullOk && orangeOk && redOk ? 0 : 1;

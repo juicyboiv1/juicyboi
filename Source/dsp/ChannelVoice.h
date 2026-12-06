@@ -282,7 +282,8 @@ inline ChannelVoicing redV2SolvedV1A()
 }
 
 /** Channel 1 — Red (default voicing = v2). */
-inline ChannelVoicing red() { return redV2(); }
+// Branch feature/rev3.7-rect-tight-v1a (listening A/B): Red v2 = Rev3.7 + solved V1A.
+inline ChannelVoicing red() { return redV2SolvedV1A(); }
 
 /** Channel 2 — Orange: vintage / looser Dual Rec–style path.
     Softer TMB (500pF treble cap), fatter low-mids, slightly less gain. */
