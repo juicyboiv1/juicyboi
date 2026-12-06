@@ -40,14 +40,13 @@ Same plugin/app identity as Rev3 (`juicyboi Rev3`, `Jcb3`, `juicyboi Rev3.app`),
 it installs over Rev3 and state carries over. Boost off is bit-identical to Rev3.
 Descriptive product names belong to their respective owners; no affiliation is implied.
 
-**Rev3.7 (v3.7.0): a tighter Rectifier.** Red v2 gains two real Dual Rectifier parts
-that the Rev2.4 tone was missing: the V3A cathode bypass shelf (R293 1.8K, C33 1µF,
-LDR10 ON in both Red modes) and the phase-inverter → power-grid coupling (C31/C32 .047µF
-into 220K, 15.4 Hz) after the recovery stage. Together they give less sub thump, a shorter
-low-end tail, more crest and about 1 dB more upper-mid bite at the same loudness. The 5150
-and Orange are bit-identical to Rev3.6. A solved (component-level) V1A was measured and is
-available as an A/B variant (branch `feature/rev3.7-rect-tight-v1a`). Rev3.6.0 is tagged
-`rev3.6.0`. See [docs/rect-tight.md](docs/rect-tight.md).
+**Rev3.7 (v3.7.0): a tighter Rectifier.** Red v2 gains three real Dual Rectifier parts
+the Rev2.4 tone was missing: the V3A cathode bypass shelf (R293 1.8K, C33 1µF, LDR10 ON in
+both Red modes), the phase-inverter → power-grid coupling (C31/C32 .047µF into 220K, 15.4 Hz)
+after the recovery stage, and a solved component-level V1A (220K / 1.8K / 1µF, grid current).
+Together: less sub thump, a shorter low-end tail, more crest and about 1.2 dB more upper-mid
+bite at the same loudness (60-150 Hz is 1.3 dB lower). The 5150 and Orange are bit-identical
+to Rev3.6. Rev3.6.0 is tagged `rev3.6.0`; Rev3.7 without V1A is tagged `rev3.7.0-v3a-pi`. See [docs/rect-tight.md](docs/rect-tight.md).
 
 **Rev3.6 (v3.6.0): back to the Rev2.4 amp tone.** Both amps (Rectifier Red v2 /
 Orange, 5150 Lead / Rhythm) run the Rev2.4 static triode curves again (the tone Cory

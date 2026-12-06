@@ -8,7 +8,7 @@ Rev3.7 build with `JB_CAPTURE_REV37=1` after the tightness gate, the Rev3.6 null
 5150/Orange bit-identity passed; reason: Red v2 changes on purpose), and checks that Orange
 stays bit-identical to Rev3.6. ResonanceTest checks that the 5150 and Orange fixture configs
 are bit-identical to Rev3.6 on the Rev3.7 default. RectPowerTest 2b keeps Rev3.7 POWER-off
-Red v2 within 1 dB of Rev2.4. PitchShiftTest checks PITCH-off identity on the Rev3.7 default.
+Red v2 within 1.5 dB of Rev2.4. PitchShiftTest checks PITCH-off identity on the Rev3.7 default.
 
 **Rev3.6 (back to the Rev2.4 amp tone, docs/rev3.6-back-to-rev2.md).** The amp
 fixtures are Rev2.4 again: `legacyRegression` (Boost-off Rectifier vs `rect-rev2.3.f32`),
