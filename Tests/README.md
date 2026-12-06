@@ -1,5 +1,15 @@
 # Headless regression tests
 
+**Rev3.7 (tighter Red v2, docs/rect-tight.md).** Every Rev2.4 / Rev3.6 null below runs on
+the Rev3.6 Red v2 voicing through the `JuicyboiAudioProcessor::rev36RedVoicing` test hook;
+no Rev2.4 or Rev3.6 fixture was regenerated. `rev37Regression` (`JB_ONLY=rev37`) checks the
+Rev3.7 Red v2 default against `rect-rev3.7.f32` (Rectifier only, captured ONCE from the
+Rev3.7 build with `JB_CAPTURE_REV37=1` after the tightness gate, the Rev3.6 nulls and the
+5150/Orange bit-identity passed; reason: Red v2 changes on purpose), and checks that Orange
+stays bit-identical to Rev3.6. ResonanceTest checks that the 5150 and Orange fixture configs
+are bit-identical to Rev3.6 on the Rev3.7 default. RectPowerTest 2b keeps Rev3.7 POWER-off
+Red v2 within 1 dB of Rev2.4. PitchShiftTest checks PITCH-off identity on the Rev3.7 default.
+
 **Rev3.6 (back to the Rev2.4 amp tone, docs/rev3.6-back-to-rev2.md).** The amp
 fixtures are Rev2.4 again: `legacyRegression` (Boost-off Rectifier vs `rect-rev2.3.f32`),
 `ResonanceTest` section 7 (5150 defaults vs `lead-rev2.4.f32`, Red v2 vs `lead-rev2.3.f32`),

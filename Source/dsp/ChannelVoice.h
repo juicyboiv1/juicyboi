@@ -244,8 +244,8 @@ inline ChannelVoicing redV2Rev36()
          the Rev2.4 cascade omitted: 88.4 Hz zero, 142 Hz pole, -4.1 dB floor (12AX7
          at the V3A operating point, TriodeParts rectoV3A). It sits after the V2B
          clipper, so it trims the low-end mush feeding V3A without starving the
-         clipping stages. This is the audible tightener (crest +0.4..0.8 dB, LF tail
-         and palm-mute decay shorter, also through a cab).
+         clipping stages. This is the audible tightener (through a cab: crest +0.4..0.5
+         dB, LF tail and palm-mute decay shorter, cleaner palm gaps).
       2. PI -> power-grid coupling C31/C32 .047uF into R223/R222 220K = 15.4 Hz, after
          the recovery stage (POWER-off path; RectPower already has it). The asymmetric
          recovery curve rectifies the chugs into DC / sub-45 Hz thump that nothing
@@ -268,7 +268,7 @@ inline ChannelVoicing redV2()
     plate, R291 1.8K / C31 1uF cathode, R211 1M grid, grid current; TriodeParts
     rectoV1A) mapped onto the Rev2.4 V1A curve's small-signal gain and half-clip point
     (drive 1), with NO cathode give-back EQ (0 = the bare schematic cathode; neither
-    Rev3's 0.8 nor Rev3.4's 0.2). Through a cab it tightens further (crest +0.4,
+    Rev3's 0.8 nor Rev3.4's 0.2). Through a cab it tightens further (crest +0.4 / +0.0 at G7 / G9,
     palm-mute gap -0.6 dB, LF tail -0.5..-0.7 ms, centroid +30..40 Hz) but takes
     another ~1.1 dB out of 60-150 Hz, so it is a separate A/B, not the default. */
 inline ChannelVoicing redV2SolvedV1A()
