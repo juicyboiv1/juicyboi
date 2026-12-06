@@ -1,4 +1,4 @@
-# juicyboi — heavy-riff preamp (Rev3, v3.8.0)
+# juicyboi — heavy-riff preamp (Rev3, v3.8.1)
 
 A desktop guitar preamp plugin / standalone app (e.g. guitar DI through a Focusrite
 interface) built with JUCE 9.
@@ -39,6 +39,8 @@ validated against ngspice (≤ 0.08 dB to 10 kHz) ([docs/pedal-tone.md](docs/ped
 Same plugin/app identity as Rev3 (`juicyboi Rev3`, `Jcb3`, `juicyboi Rev3.app`), so
 it installs over Rev3 and state carries over. Boost off is bit-identical to Rev3.
 Descriptive product names belong to their respective owners; no affiliation is implied.
+
+**Rev3.8.1 (v3.8.1):** a small `v3.8.1` label in the top-right corner of the amp's control panel, sourced from the CMake project version, so A/B builds are identifiable. Audio is unchanged from v3.8.0.
 
 **Rev3.8 (v3.8.0): hybrid V1A.** Red v2 keeps the Rev3.7.1 sound (the Rev2.4 V1A curve, V3A
 shelf, PI coupling) and adds only the real V1A's slow bias movement: the cathode (R291 1.8K /

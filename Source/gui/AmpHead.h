@@ -27,6 +27,8 @@ public:
     /** Skip the faceplate fade (tests / screenshots). */
     void syncModelNow();
     /** Revision plate text next to the knobs: "Rev3" / "Rev3 · 5150". */
+    /** CMake project version as shown in the control-panel corner, e.g. "v3.8.1". */
+    static juce::String versionLabelText();
     static juce::String revisionPlateText (bool leadFaceplate);
     /** The badge plate on the grille, in AmpHead coordinates (the lettering is jagged metal, see MetalBadge.h). */
     static juce::Rectangle<float> badgeBounds();
