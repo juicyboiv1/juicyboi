@@ -78,13 +78,18 @@ void applyVoice (JuicyboiAudioProcessor& proc, const juce::String& spec)
         else if (key == "makeup") v.makeup = (float) val;
         else if (key == "mask") v.solvedStageMask = (unsigned) val;
         else if (key.startsWith ("shelf")) v.stageShelfCompensation[(size_t) i] = val;
-        else if (key.startsWith ("drive")) v.triodeDrive[(size_t) i] = (float) val;
+        else if (key.startsWith ("drive")) v.solvedMaskDrive[(size_t) i] = (float) val;
         else if (key == "maskLevel") v.solvedMaskLevel = (float) val;
         else if (key == "spkRes") v.speakerLoad.res = val;
         else if (key == "spkZo") v.speakerLoad.zout = val;
         else if (key == "spkF0") v.speakerLoad.f0 = val;
         else if (key == "spkQ") v.speakerLoad.q = val;
         else if (key == "recDrive") v.recoveryDrive = (float) val;
+        else if (key == "postHp") v.postRecoveryHpHz = val;
+        else if (key == "postGain") v.postRecoveryGain = (float) val;
+        else if (key == "rev36") v = jb::dsp::voicings::redV2Rev36();
+        else if (key == "v1a") v = jb::dsp::voicings::redV2SolvedV1A();
+        else if (key == "kshelf") v.cathodeShelfMask = (unsigned) val;
         else if (key == "tmbBass") v.tmb.cb = val;
         else if (key == "tmbMid") v.tmb.cm = val;
         else { std::printf ("unknown voice key %s\n", key.toRawUTF8()); std::exit (2); }

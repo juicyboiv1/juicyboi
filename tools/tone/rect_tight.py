@@ -12,7 +12,24 @@ Palm metrics (hits 6..17):
 import sys, os, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rev36_bands as rb
+from scipy import signal as sg
 SR = rb.SR
+# JB_CAB=1: run every render through a generic closed-back V30 4x12 stand-in first (no IR
+# ships with the repo; FullRender's cab has no IR loaded headless): 2nd-order HP 75 Hz
+# Q 0.9, +4 dB peak 110 Hz Q 1.5, +3 dB peak 2.5 kHz Q 1, 2nd-order LP 5.5 kHz Q 0.7.
+# It answers "how much of a change survives a cab", it is not a cab model.
+if os.environ.get('JB_CAB'):
+    def _peak(f, g, q):
+        A = 10 ** (g / 40); w = 2 * np.pi * f / SR; al = np.sin(w) / (2 * q)
+        b = [1 + al * A, -2 * np.cos(w), 1 - al * A]; a = [1 + al / A, -2 * np.cos(w), 1 - al / A]
+        return sg.tf2sos(b, a)
+    def _hl(f, q, kind):
+        w = 2 * np.pi * f / SR; al = np.sin(w) / (2 * q); c = np.cos(w)
+        b = [(1 + c) / 2, -(1 + c), (1 + c) / 2] if kind == 'hp' else [(1 - c) / 2, 1 - c, (1 - c) / 2]
+        return sg.tf2sos(b, [1 + al, -2 * c, 1 - al])
+    _CAB = np.vstack([_hl(75, 0.9, 'hp'), _peak(110, 4, 1.5), _peak(2500, 3, 1.0), _hl(5500, 0.7, 'lp')])
+    _load = rb.load
+    rb.load = lambda p: sg.sosfilt(_CAB, _load(p))
 
 def palm(path):
     y = rb.load(path); period = 60/140/2; hold = 0.15

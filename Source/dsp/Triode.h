@@ -372,4 +372,37 @@ private:
     double b0 = 1, b1 = 0, a1 = 0;
     std::array<double, kMaxChannels> x1 {}, y1 {};
 };
+
+/** Rev3.7 (docs/rect-tight.md): the small-signal cathode-bypass shelf itself,
+    (s + wz) / (s + wp): unity at high frequencies, wz/wp (the degenerated gain
+    re the bypassed gain) at DC. Lets a Rev2.4 behavioural stage, whose gain is
+    the bypassed mid-band gain, carry the bass loss of its real Rk || Ck cathode
+    (TriodeStage::cathodeShelf (1.0) gives wz, wp from the stage's parts). */
+class CathodeShelfCut
+{
+public:
+    void setup (double wz, double wp, double fs) noexcept
+    {
+        on = wz > 0.0 && wp > wz;
+        if (! on) return;
+        const auto k = 2.0 * fs;
+        const auto pz = 2.0 * fs * std::tan (wz / k), pp = 2.0 * fs * std::tan (wp / k);
+        const auto a0 = k + pp;
+        b0 = (k + pz) / a0; b1 = (pz - k) / a0; a1 = (pp - k) / a0;
+        reset();
+    }
+    void reset() noexcept { for (auto& z : x1) z = 0.0; for (auto& z : y1) z = 0.0; }
+    inline double process (double x, int ch) noexcept
+    {
+        if (! on) return x;
+        const auto c = (size_t) ch;
+        const auto y = b0 * x + b1 * x1[c] - a1 * y1[c];
+        x1[c] = x; y1[c] = y;
+        return y;
+    }
+private:
+    bool on = false;
+    double b0 = 1, b1 = 0, a1 = 0;
+    std::array<double, kMaxChannels> x1 {}, y1 {};
+};
 } // namespace jb::dsp

@@ -149,6 +149,10 @@ public:
         honoured again (v1 = Rev3.4.1 Red v1) so the pre-3.5.1 fixtures can still be checked. */
     static inline std::atomic<bool> legacyRedVoice { false };
     float redVoiceTarget() const noexcept { return legacyRedVoice.load() && pRedVoice->load() < 0.5f ? 0.0f : 1.0f; }
+    /** Rev3.7 TEST HOOK (docs/rect-tight.md): while true, Red v2 uses the Rev3.6 voicing
+        (redV2Rev36, = the Rev2.4 Red v2) so the Rev2.4 / Rev3.6 Rectifier fixtures can still
+        be checked. Read in prepareToPlay. */
+    static inline std::atomic<bool> rev36RedVoicing { false };
     /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
     jb::dsp::RectPowerVoicing rectPowerVoicing {};
     /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */
@@ -240,6 +244,9 @@ private:
     jb::dsp::ToneStack tone;
     jb::dsp::RecoveryStage rectRecovery; // post-TMB recovery gain (Rev2.2)
     jb::dsp::SpeakerLoad rectSpeaker; // Red v2 power-amp / 4x12 low end (Rev2.3), POWER off
+    jb::dsp::OnePole rectPostHp;      // Rev3.7: Red PI -> power-grid coupling (C31/C32 -> R223/R222), POWER off
+    bool rectPostHpOn = false;
+    float rectPostGain = 1.0f;
     jb::dsp::RectPower rectPower;     // Rev3.5 power section + supply + 4x12 load, POWER on
     bool rectPowerRunning = false;
     float recoveryRed = 0.0f, recoveryOrange = 0.0f;

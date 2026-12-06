@@ -21,7 +21,9 @@ void PreampCascade::prepare (double sampleRate, const ChannelVoicing& voicing)
         const bool masked = ! v.solvedTriodes && (v.solvedStageMask & (1u << i)) != 0;
         const auto sh = masked ? tube[(size_t) i].cathodeShelf (v.stageShelfCompensation[(size_t) i]) : tube[(size_t) i].cathodeShelf();
         shelfEq[(size_t) i].setup (sh.wz, sh.wp, fs);
-        map[(size_t) i] = triode::mapStage (v.tubes[(size_t) i], st.gain, st.bias, st.posHardness, st.negHardness, (double) v.triodeDrive[(size_t) i]);
+        { const auto k = tube[(size_t) i].cathodeShelf (1.0); kShelf[(size_t) i].setup (k.wz, k.wp, fs); }
+        map[(size_t) i] = triode::mapStage (v.tubes[(size_t) i], st.gain, st.bias, st.posHardness, st.negHardness,
+                                            (double) (masked ? v.solvedMaskDrive[(size_t) i] : v.triodeDrive[(size_t) i]));
     }
 
     // ~20 ms smoothing for the Gain pot
@@ -37,6 +39,7 @@ void PreampCascade::reset()
     for (auto& f : stageLP) f.reset();
     for (auto& t : tube) t.reset();
     for (auto& e : shelfEq) e.reset();
+    for (auto& e : kShelf) e.reset();
 }
 
 void PreampCascade::setGain (float gain01) noexcept

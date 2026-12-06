@@ -35,12 +35,17 @@ public:
         {
             const auto& st = v.stages[(size_t) i];
             s = stageHP[(size_t) i].process (s, ch);
+            const bool curve = ! v.solvedTriodes && (v.solvedStageMask & (1u << i)) == 0;
+            // Rev3.7: the real cathode-bypass shelf in front of a Rev2.4-curve stage
+            // (a solved stage has its own cathode network, so it never gets this)
+            if (curve && (v.cathodeShelfMask & (1u << i)) != 0)
+                s = (float) kShelf[(size_t) i].process ((double) s, ch);
             // Common-cathode stages invert polarity; alternating polarity
             // changes how each stage's asymmetry stacks with the next.
             // Rev3.6: the Rev2.4 curve is the shipped stage again; the Rev3.x
             // solved stage (volts inside; TriodeCalibration maps levels) is an
             // A/B reference for tests / tools only.
-            if (! v.solvedTriodes && (v.solvedStageMask & (1u << i)) == 0)
+            if (curve)
                 s = -shape::triode (s * st.gain, st.bias, st.posHardness, st.negHardness);
             else
                 s = (float) (tube[(size_t) i].process (shelfEq[(size_t) i].process ((double) s, ch) * map[(size_t) i].inScale, ch) * map[(size_t) i].outScale);
@@ -63,6 +68,7 @@ private:
     std::array<TriodeStage, ChannelVoicing::maxStages> tube;
     std::array<triode::StageMap, ChannelVoicing::maxStages> map {};
     std::array<ShelfEq, ChannelVoicing::maxStages> shelfEq {};
+    std::array<CathodeShelfCut, ChannelVoicing::maxStages> kShelf {};
     std::array<OnePole, ChannelVoicing::maxStages> stageHP, stageLP;
 
     float potTarget = 0.5f, potGain = 0.5f, potSmoothCoef = 0.001f;

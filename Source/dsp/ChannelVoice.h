@@ -82,6 +82,10 @@ struct ChannelVoicing
     unsigned solvedStageMask = 0;
     std::array<double, maxStages> stageShelfCompensation { 0.8, 0.8, 0.8, 0.8 };
     float solvedMaskLevel = 1.0f;
+    std::array<float, maxStages> solvedMaskDrive { 1.0f, 1.0f, 1.0f, 1.0f }; // TriodeCalibration::mapStage drive (1 = Rev2.4 half-clip point)
+    // Rev3.7: bit i = stage i (on the Rev2.4 curve) gets its real cathode-bypass
+    // shelf as a linear CathodeShelfCut in front of the curve (parts from `tubes`).
+    unsigned cathodeShelfMask = 0;
 
     int    gainPotAfterStage = 0;
     float  gainPotMin = 0.02f;
@@ -108,6 +112,12 @@ struct ChannelVoicing
     // Power-amp / 4x12 load interaction after the recovery stage (Rev2.3).
     // Default = bypass; only Red v2 sets it (rectoSpeakerLoad()).
     SpeakerLoadParams speakerLoad {};
+
+    // Rev3.7 (docs/rect-tight.md): the PI -> power-grid coupling (C31/C32 .047uF into
+    // R223/R222 220K, 15.4 Hz) after the recovery stage on the POWER-off path; the
+    // RectPower section already has it. 0 = off (Rev3.6). Only voicingA (Red) uses it.
+    double postRecoveryHpHz = 0.0;
+    float  postRecoveryGain = 1.0f; // level trim with that coupling (POWER-off path only)
 };
 
 namespace voicings
@@ -198,7 +208,7 @@ inline ChannelVoicing redV1()
     tightness (no blocking dynamics in this static model). The 150 Hz corner
     is therefore a deliberate deviation; see docs/red-v2-bass.md. The extra low
     end comes from speakerLoad, applied after the recovery stage. */
-inline ChannelVoicing redV2()
+inline ChannelVoicing redV2Rev36()
 {
     ChannelVoicing v;
     v.numStages = 4;
@@ -222,6 +232,52 @@ inline ChannelVoicing redV2()
 
     v.tmb = redTmb();
     v.presenceHz = 2400.0;
+    return v;
+}
+
+/** Rev3.7 Red v2 (docs/rect-tight.md): the Rev3.6 / Rev2.4 Red v2 above plus two
+    schematic parts it was missing, each kept only after the A/B gate (tighter: shorter
+    LF tail, higher crest, less pre-bump 60-150 Hz; no more than 0.5 dB lost above
+    1.5 kHz; centroid not lower). Mesa/Boogie Dual Rectifier schematic
+    (Boogie_dualrectifier.pdf: preamp sheet RF-1F, power-amp sheet, LDR table):
+      1. V3A cathode R293 1.8K || C33 1uF (LDR10 ON in RD VINT and RD MDRN), the shelf
+         the Rev2.4 cascade omitted: 88 Hz zero, ~145 Hz pole, -4.3 dB floor (12AX7
+         at the V3A operating point, TriodeParts rectoV3A). It sits after the V2B
+         clipper, so it trims the low-end mush feeding V3A without starving the
+         clipping stages. This is the audible tightener (crest +0.4..0.8 dB, LF tail
+         and palm-mute decay shorter, also through a cab).
+      2. PI -> power-grid coupling C31/C32 .047uF into R223/R222 220K = 15.4 Hz, after
+         the recovery stage (POWER-off path; RectPower already has it). The asymmetric
+         recovery curve rectifies the chugs into DC / sub-45 Hz thump that nothing
+         after it removed (-17 dB sub-45 Hz, -13 dB palm-mute sub re total). A cab
+         removes most of that anyway; it mainly frees headroom (peaks -0.9 dB).
+    postRecoveryGain restores the Rev3.6 riff level (the two parts take ~1.0 dB,
+    mostly low end), so the A/B is not a loudness change.
+    Solved V1A (solvedStageMask bit 0) was measured and is NOT on by default: see
+    redV2SolvedV1A() and docs/rect-tight.md. */
+inline ChannelVoicing redV2()
+{
+    auto v = redV2Rev36();
+    v.cathodeShelfMask = 1u << 3; // 1: V3A R293 1.8K || C33 1uF
+    v.postRecoveryHpHz = 15.4;    // 2: C31/C32 .047uF -> R223/R222 220K
+    v.postRecoveryGain = 1.120f;  // +0.98 dB: Rev3.6 riff level (Gain 7 / 9 mean)
+    return v;
+}
+
+/** Rev3.7 listening variant: redV2() plus V1A as a solved 12AX7 stage (R221 220K
+    plate, R291 1.8K / C31 1uF cathode, R211 1M grid, grid current; TriodeParts
+    rectoV1A) mapped onto the Rev2.4 V1A curve's small-signal gain and half-clip point
+    (drive 1), with NO cathode give-back EQ (0 = the bare schematic cathode; neither
+    Rev3's 0.8 nor Rev3.4's 0.2). Through a cab it tightens further (crest +0.4,
+    palm-mute gap -0.6 dB, LF tail -0.5..-0.7 ms, centroid +30..40 Hz) but takes
+    another ~1.1 dB out of 60-150 Hz, so it is a separate A/B, not the default. */
+inline ChannelVoicing redV2SolvedV1A()
+{
+    auto v = redV2();
+    v.solvedStageMask = 1u << 0;
+    v.stageShelfCompensation[0] = 0.0;
+    v.solvedMaskDrive[0] = 1.0f;
+    v.postRecoveryGain = 1.161f;  // +1.30 dB: Rev3.6 riff level
     return v;
 }
 

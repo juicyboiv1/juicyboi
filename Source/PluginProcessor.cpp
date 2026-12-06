@@ -121,6 +121,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     leadOversampler.prepare (numCh, maxChunk, sampleRate);
     const auto osRate = sampleRate * oversampler.getFactor();
 
+    if (rev36RedVoicing.load()) voicingA = dsp::voicings::redV2Rev36(); // Rev3.7 test hook
     lead5.configure (voicing5150, false);
     rhythm5.configure (voicing5150, true);
     lead5.setPreGain (p5LeadPre->load());
@@ -155,6 +156,10 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         rs.outGain = voicingA.recoveryOutGain;
         rectRecovery.prepare (osRate, rs);
         rectSpeaker.prepare (osRate, voicingA.speakerLoad); // Rev2.3, Red v2 only
+        rectPostHpOn = voicingA.postRecoveryHpHz > 0.0;      // Rev3.7, Red only (docs/rect-tight.md)
+        rectPostGain = voicingA.postRecoveryGain;
+        rectPostHp.setup (dsp::OnePole::Type::highPass, rectPostHpOn ? voicingA.postRecoveryHpHz : 10.0, osRate);
+        rectPostHp.reset();
         // Rev3.5: power section; builds its shared tube tables on first use (message thread)
         rectPower.prepare (osRate, rectPowerVoicing, dsp::voicings::rectoSpeakerLoad());
         rectPowerRunning = false;
@@ -544,7 +549,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
     // wakes up restarts from rest; its crossfade weight starts at 0.
     if (rectAudible && ! rectPathRunning)
     {
-        oversampler.reset(); tone.reset(); rectRecovery.reset(); rectSpeaker.reset();
+        oversampler.reset(); tone.reset(); rectRecovery.reset(); rectSpeaker.reset(); rectPostHp.reset();
     }
     if (amp5Audible && ! amp5PathRunning)
     {
@@ -662,13 +667,25 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 // Rev2.3: Red v2 power-amp / 4x12 low-end interaction. Linear,
                 // always running (warm state); weight 0 (Red v1, Orange) passes
                 // `rec` through untouched, so those voices stay bit-identical.
-                const auto spk  = rectSpeaker.process (rec, ch);
+                // Rev3.7 (docs/rect-tight.md): the real amp's PI -> power-grid coupling
+                // (C31/C32 .047uF -> R223/R222 220K, 15.4 Hz) strips the DC / sub-bass the
+                // asymmetric recovery stage makes. Red share only, POWER-off path (RectPower
+                // has its own), faded out by Preamp Out (the external amp has that coupling).
+                // Off (Rev3.6 voicing): `rec` untouched.
+                auto recP = rec;
+                if (rectPostHpOn)
+                {
+                    const auto h = rectPostHp.process (rec, ch) * rectPostGain;
+                    const auto wh = spkAmt * (1.0f - poOs);
+                    recP = wh >= 1.0f ? h : rec + wh * (h - rec);
+                }
+                const auto spk  = rectSpeaker.process (recP, ch);
                 // Full Amp (poOs == 0): exact previous blend, so Red v2 fixtures stay
                 // bit-identical. Preamp Out fades the 4x12 load out (Red v1 / Orange
                 // already pass `rec` through, so they are unaffected).
                 auto out = poOs <= 0.0f
-                               ? (spkAmt > 0.0f ? rec + spkAmt * (spk - rec) : rec)
-                               : rec + (spkAmt * (1.0f - poOs)) * (spk - rec);
+                               ? (spkAmt > 0.0f ? recP + spkAmt * (spk - recP) : recP)
+                               : recP + (spkAmt * (1.0f - poOs)) * (spk - recP);
                 // Rev3.5: power section + its own 4x12 load (replaces the Red v2
                 // bump, so the low end is not counted twice). POWER off and
                 // settled: never entered, bit-identical to Rev3.4.1.
