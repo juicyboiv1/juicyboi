@@ -16,6 +16,7 @@ static void setParam (juce::AudioProcessor& p, const char* id, float plain)
 }
 
 int legacyRegression();
+int rev37Regression();
 int triodeValidation();
 int modelValidation();
 int presenceValidation();
@@ -55,7 +56,7 @@ int main()
     const juce::StringArray only = juce::StringArray::fromTokens (std::getenv ("JB_ONLY") != nullptr ? std::getenv ("JB_ONLY") : "", ",", "");
     int failures = 0;
     auto run = [&] (const char* name, int (*fn)()) { if (only.isEmpty() || only.contains (name)) failures += fn(); };
-    run ("legacy", legacyRegression); run ("model", modelValidation); run ("presence", presenceValidation);
+    run ("legacy", legacyRegression); run ("rev37", rev37Regression); run ("model", modelValidation); run ("presence", presenceValidation);
     run ("resonance", resonanceValidation); run ("taper", levelTaperValidation); run ("editor", editorValidation);
     run ("tonestack", toneStackValidation); run ("clipper", clipperValidation); run ("speaker", speakerLoadValidation);
     run ("amp5150", amp5150Validation); run ("perAmp", perAmpValidation); run ("preampOut", preampOutValidation);

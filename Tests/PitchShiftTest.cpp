@@ -269,7 +269,27 @@ int pitchShiftValidation()
                                                 static_cast<const float*> (ref34.getData()) + (size_t) c * jbtest::bypassSamples,
                                                 sizeof (float) * (size_t) jbtest::bypassSamples) == 0;
         check ("Rectifier bypass renders: v3.2.2 == Rev3.4 (the Rectifier never changed in Rev3.3-3.4.1)", rectSame);
-        bool identDefault = have, identTweaked = have;
+        bool identDefault = have, identTweaked = have, ident37 = true;
+        // Rev3.7 (docs/rect-tight.md): Red v2 is tighter by default, so the Rev3.6 fixture
+        // is compared on the Rev3.6 Red v2 voicing (rev36RedVoicing hook); on the Rev3.7
+        // default, PITCH off with every PITCH setting changed must equal PITCH off untouched.
+        auto tweak = [] (JuicyboiAudioProcessor& p)
+        {
+            for (int a = 0; a < 2; ++a)
+            {
+                setP (p, jb::params::ampPitchId (a, PS::shift), -7.0f);
+                setP (p, jb::params::ampPitchId (a, PS::poly), 1.0f);
+                setP (p, jb::params::ampPitchId (a, PS::whammy), 1.0f);
+                setP (p, jb::params::ampPitchId (a, PS::harmony), 1.0f);
+                setP (p, jb::params::ampPitchId (a, PS::sweep), 0.3f);
+            }
+        };
+        for (int c = 0; c < jbtest::bypassConfigs; ++c)
+        {
+            const auto y = jbtest::bypassRender (c), z = jbtest::bypassRender (c, tweak);
+            ident37 = ident37 && y.size() == z.size() && std::memcmp (y.data(), z.data(), sizeof (float) * y.size()) == 0;
+        }
+        struct Rev36Red { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~Rev36Red() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } rev36Red;
         for (int c = 0; have && c < jbtest::bypassConfigs; ++c)
         {
             const auto* r = static_cast<const float*> (ref36.getData()) + (size_t) c * jbtest::bypassSamples;
@@ -294,6 +314,7 @@ int pitchShiftValidation()
         }
         check ("PITCH off: Red v2, Orange+SD-1+EQ+cab, 5150 Lead, Rhythm/Preamp Out == Rev3.6 fixture", identDefault);
         check ("PITCH off with every PITCH knob / mode changed: still bit-identical", identTweaked);
+        check ("Rev3.7 default: PITCH off with every PITCH setting changed == untouched", ident37);
     }
 
     // 4) shifted pitch for every interval, mono and poly

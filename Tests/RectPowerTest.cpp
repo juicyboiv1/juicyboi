@@ -96,7 +96,10 @@ int rectPowerValidation()
     //    1 and 3 use the Boost (Rev3.1 tone stage) and 3 the GEQ-7 circuit (Rev3.2), kept
     //    on purpose: within 1 dB (Boost) / 2 dB (Boost + GEQ-7). 4 is Preamp Out (not in Rev2.4): not compared here
     //    (PreampOutTest). rect-rev3.4.1-poweroff.f32 (solved triodes) is printed for reference.
+    //    Rev3.7 (docs/rect-tight.md): these nulls run on the Rev3.6 Red v2 voicing
+    //    (rev36RedVoicing hook); section 2b checks the Rev3.7 default.
     {
+        struct Rev36Red { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~Rev36Red() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } rev36Red;
         juce::MemoryBlock ref, ref341;
         const auto bytes = (size_t) jbtest::poConfigs * (size_t) jbtest::poSamples * sizeof (float);
         const bool have = juce::File (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev2.4-poweroff.f32").loadFileAsData (ref) && ref.getSize() == bytes
@@ -179,6 +182,30 @@ int rectPowerValidation()
         auto x36 = juce::AudioProcessor::getXmlFromBinary (st36b.getData(), (int) st36b.getSize());
         check ("Rev3.6 state keeps POWER on through save/load and stores jb_tone_revision 36",
                get (h, "rect_power") > 0.5f && x36 != nullptr && x36->getIntAttribute (JuicyboiAudioProcessor::toneRevisionKey) == JuicyboiAudioProcessor::toneRevision);
+    }
+
+    // 2b) Rev3.7 default (docs/rect-tight.md): POWER-off Red v2 scenarios (0 defaults, 5 Gain 10 /
+    //     Presence 8, 6 Rev3.4.1 session) change on purpose and stay within 1 dB of Rev2.4
+    //     (the Rev3.7 parts are level-matched); Red v1 (2, legacy hook) is untouched.
+    {
+        juce::MemoryBlock ref;
+        const auto bytes = (size_t) jbtest::poConfigs * (size_t) jbtest::poSamples * sizeof (float);
+        const bool have = juce::File (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev2.4-poweroff.f32").loadFileAsData (ref) && ref.getSize() == bytes;
+        bool ok = have;
+        for (int c : { 0, 2, 5, 6 })
+        {
+            if (! have) break;
+            const auto* r = static_cast<const float*> (ref.getData()) + (size_t) c * (size_t) jbtest::poSamples;
+            JuicyboiAudioProcessor::legacyRedVoice = c == 2;
+            const auto y = jbtest::poRender (c, JUICYBOI_TEST_DIR);
+            JuicyboiAudioProcessor::legacyRedVoice = false;
+            double a = 0, b = 0; float e = 0.0f; bool fin = (int) y.size() == jbtest::poSamples;
+            for (size_t i = 0; fin && i < y.size(); ++i) { fin = std::isfinite (y[i]); a += (double) y[i] * y[i]; b += (double) r[i] * r[i]; e = std::max (e, std::abs (y[i] - r[i])); }
+            const auto d = 10.0 * std::log10 ((a + 1e-30) / (b + 1e-30));
+            std::printf ("rect-power: Rev3.7 POWER off scenario %d vs Rev2.4: max err %.3g, level %+.2f dB\n", c, (double) e, d);
+            ok = ok && fin && (c == 2 ? e < 1.0e-5f : (e > 1.0e-3f && std::abs (d) < 1.0));
+        }
+        check ("Rev3.7 POWER off: Red v2 changed within 1 dB of Rev2.4, Red v1 (hook) still nulls", ok);
     }
 
     // 3) Preamp Out auto-bypasses the power section (bit-identical to POWER off)

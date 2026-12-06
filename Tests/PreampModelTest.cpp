@@ -22,12 +22,8 @@ static void parameter (JuicyboiAudioProcessor& p, const char* id, float v)
     a->setValueNotifyingHost (a->convertTo0to1 (v));
 }
 
-int legacyRegression()
+std::vector<float> renderRectRegression()
 {
-    // Rev3.6 (docs/rev3.6-back-to-rev2.md): the Rectifier is the Rev2.4 amp again.
-    // rect-rev2.3.f32 is the Rev2.4 Rectifier (Rev2.4 left it bit-identical to Rev2.3).
-    // Boost off must null against it; boosted configs keep the Rev3.1 component-level
-    // Boost tone/level stage, so they are held to a level window instead.
     std::vector<float> result;
     for (int voice = 0; voice < 3; ++voice)
         for (int boost = 0; boost < 3; ++boost)
@@ -55,6 +51,20 @@ int legacyRegression()
                 result.insert (result.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + 256);
             }
         }
+    return result;
+}
+
+int legacyRegression()
+{
+    // Rev3.6 (docs/rev3.6-back-to-rev2.md): the Rectifier is the Rev2.4 amp again.
+    // rect-rev2.3.f32 is the Rev2.4 Rectifier (Rev2.4 left it bit-identical to Rev2.3).
+    // Boost off must null against it; boosted configs keep the Rev3.1 component-level
+    // Boost tone/level stage, so they are held to a level window instead.
+    // Rev3.7 (docs/rect-tight.md): Red v2 is tighter by default; the Rev2.4 nulls below
+    // check the Rev3.6 Red v2 voicing (rev36RedVoicing hook), and rev37Regression()
+    // checks the Rev3.7 default against rect-rev3.7.f32.
+    struct Rev36Red { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~Rev36Red() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } rev36Red;
+    const auto result = renderRectRegression();
     const char* names[] = { "Red v1", "Red v2", "Orange" };
     const char* boosts[] = { "Boost off", "OD-808", "SD-1" };
     const size_t per = 32 * 256;
@@ -86,3 +96,44 @@ int legacyRegression()
     std::printf ("Rectifier boosted configs within 1 dB of Rev2.4 (Rev3.1 Boost tone stage kept): %s\n", levelOk ? "ok" : "FAIL");
     return nullOk && levelOk ? 0 : 1;
 }
+
+/** Rev3.7 (docs/rect-tight.md): the Rev3.7 Red v2 default (V3A cathode shelf + PI coupling)
+    nulls against rect-rev3.7.f32, captured ONCE from the Rev3.7 build (6b497cf voicing) with
+    JB_CAPTURE_REV37=1 after the Rev3.6/Rev2.4 nulls, the 5150/Orange bit-identity and the
+    tightness gate passed. Orange (Boost off and boosted) must stay bit-identical to the
+    Rev3.6 path, and the Red v2 configs must actually differ from it. (Configs 0-2 are
+    Red v1 under the smoketest's legacy red_voice hook, which Rev3.7 does not touch.) */
+int rev37Regression()
+{
+    const auto r37 = renderRectRegression();
+    std::vector<float> r36;
+    { struct G { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~G() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } g; r36 = renderRectRegression(); }
+    const juce::File f (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.7.f32");
+    if (std::getenv ("JB_CAPTURE_REV37") != nullptr)
+    {
+        f.deleteFile();
+        if (auto out = f.createOutputStream()) for (auto v : r37) out->writeFloat (v);
+        std::printf ("Rev3.7: captured %s\n", f.getFullPathName().toRawUTF8());
+    }
+    const size_t per = 32 * 256;
+    auto in = f.createInputStream();
+    bool ok = in != nullptr && in->getTotalLength() == (juce::int64) (r37.size() * sizeof (float));
+    float err = 0.0f, orangeDiff = 0.0f, redMinDiff = 1.0e9f;
+    for (size_t c = 0; ok && c < 9; ++c)
+    {
+        float d36 = 0.0f;
+        for (size_t i = 0; i < per; ++i)
+        {
+            const auto y = r37[c * per + i];
+            err = std::max (err, std::abs (y - in->readFloat()));
+            d36 = std::max (d36, std::abs (y - r36[c * per + i]));
+        }
+        if (c >= 6) orangeDiff = std::max (orangeDiff, d36); else if (c >= 3) redMinDiff = std::min (redMinDiff, d36);
+    }
+    const bool nullOk = ok && err < 1.0e-5f, orangeOk = ok && orangeDiff == 0.0f, redOk = ok && redMinDiff > 1.0e-3f;
+    std::printf ("Rev3.7 Red v2 default nulls vs rect-rev3.7.f32: max error %.3g %s\n", (double) err, nullOk ? "ok" : "FAIL");
+    std::printf ("Rev3.7 Orange bit-identical to Rev3.6 (diff %.3g): %s\n", (double) orangeDiff, orangeOk ? "ok" : "FAIL");
+    std::printf ("Rev3.7 Red v2 configs differ from Rev3.6 (min max-diff %.3g): %s\n", (double) redMinDiff, redOk ? "ok" : "FAIL");
+    return nullOk && orangeOk && redOk ? 0 : 1;
+}
+

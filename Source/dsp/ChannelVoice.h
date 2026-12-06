@@ -241,7 +241,7 @@ inline ChannelVoicing redV2Rev36()
     1.5 kHz; centroid not lower). Mesa/Boogie Dual Rectifier schematic
     (Boogie_dualrectifier.pdf: preamp sheet RF-1F, power-amp sheet, LDR table):
       1. V3A cathode R293 1.8K || C33 1uF (LDR10 ON in RD VINT and RD MDRN), the shelf
-         the Rev2.4 cascade omitted: 88 Hz zero, ~145 Hz pole, -4.3 dB floor (12AX7
+         the Rev2.4 cascade omitted: 88.4 Hz zero, 142 Hz pole, -4.1 dB floor (12AX7
          at the V3A operating point, TriodeParts rectoV3A). It sits after the V2B
          clipper, so it trims the low-end mush feeding V3A without starving the
          clipping stages. This is the audible tightener (crest +0.4..0.8 dB, LF tail

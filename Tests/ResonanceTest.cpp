@@ -242,8 +242,15 @@ int resonanceValidation()
     //    are the level references: each configuration within 1.5 dB of Rev2.4.
     {
         const auto perConfig = (size_t) (leadfixture::blocks * leadfixture::blockSize);
-        std::vector<float> all;
-        for (int c = 0; c < leadfixture::numConfigs; ++c) { const auto r = leadfixture::render (c); all.insert (all.end(), r.begin(), r.end()); }
+        // Rev3.7 (docs/rect-tight.md): Red v2 (config 3) is tighter by default. Every
+        // fixture check below runs on the Rev3.6 Red v2 voicing (rev36RedVoicing hook);
+        // the Rev3.7 default is checked after them (5150 / Orange bit-identical).
+        std::vector<float> all, all37;
+        {
+            struct G { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~G() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } g;
+            for (int c = 0; c < leadfixture::numConfigs; ++c) { const auto r = leadfixture::render (c); all.insert (all.end(), r.begin(), r.end()); }
+        }
+        for (int c = 0; c < leadfixture::numConfigs; ++c) { const auto r = leadfixture::render (c); all37.insert (all37.end(), r.begin(), r.end()); }
         const juce::File fx (juce::String (JUICYBOI_TEST_DIR) + "/lead-rev3.f32");
         auto open = [] (const char* name) { return juce::File (juce::String (JUICYBOI_TEST_DIR) + "/" + name).createInputStream(); };
         const juce::File fx31 (juce::String (JUICYBOI_TEST_DIR) + "/lead-rev3.1.f32");
@@ -314,6 +321,21 @@ int resonanceValidation()
         }
         check ("Rev3.6: 5150 defaults and Red v2 null vs Rev2.4", nullOk);
         check ("every configuration within 1.5 dB of Rev2.4", levelOk);
+        {
+            float same = 0.0f, redDiff = 0.0f; double a = 0, b = 0;
+            for (int c = 0; c < leadfixture::numConfigs; ++c)
+                for (size_t i = 0; i < perConfig; ++i)
+                {
+                    const auto k = (size_t) c * perConfig + i;
+                    const auto d = std::abs (all37[k] - all[k]);
+                    if (c == 3) { redDiff = std::max (redDiff, d); if (i >= perConfig / 2) { a += (double) all37[k] * all37[k]; b += (double) all[k] * all[k]; } }
+                    else same = std::max (same, d);
+                }
+            std::printf ("Rev3.7: 5150 + Orange configs vs Rev3.6 max diff %.3g; Red v2 max diff %.3g, level %+.2f dB\n",
+                         (double) same, (double) redDiff, 10.0 * std::log10 (a / b));
+            check ("Rev3.7: 5150 and Orange fixture configs bit-identical to Rev3.6", same == 0.0f);
+            check ("Rev3.7: Red v2 changed, within 1.5 dB of Rev3.6/Rev2.4", redDiff > 1.0e-3f && std::abs (10.0 * std::log10 (a / b)) < 1.5);
+        }
     }
 
     // 8) (Rev2) The old Rectifier Bass-shelf-centre check is superseded by the solved
