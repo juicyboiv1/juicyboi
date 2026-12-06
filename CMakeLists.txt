@@ -229,6 +229,8 @@ if(JUICYBOI_BUILD_TESTS)
     target_link_libraries(juicyboi_pitchprobe PRIVATE juicyboi juce::juce_recommended_config_flags)
 
     # Rev3.3.4 click / dropout probe: juicyboi_clickprobe [blocks|auto|cpu|alloc|all] [cfg]
+    # Linux only: its allocation hook wraps glibc's __libc_malloc, which macOS does not have.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     juce_add_console_app(juicyboi_clickprobe PRODUCT_NAME "juicyboi_clickprobe")
     target_sources(juicyboi_clickprobe PRIVATE Tests/ClickProbe.cpp)
     target_include_directories(juicyboi_clickprobe PRIVATE Source Tests
@@ -236,6 +238,7 @@ if(JUICYBOI_BUILD_TESTS)
     target_compile_definitions(juicyboi_clickprobe PRIVATE
         $<TARGET_PROPERTY:juicyboi,COMPILE_DEFINITIONS>)
     target_link_libraries(juicyboi_clickprobe PRIVATE juicyboi juce::juce_recommended_config_flags)
+    endif()
 
     # Rev3.4 tone A/B renderer (builds against Rev2.4+ too): juicyboi_tonerender <outdir>
     juce_add_console_app(juicyboi_tonerender PRODUCT_NAME "juicyboi_tonerender")
