@@ -535,6 +535,19 @@ void AmpHead::paintStatic (Graphics& g, int m)
         g.drawText (text, plate.reduced (16.0f, 0.0f), Justification::centred, false);
     }
 
+    // --- build version, top-right of the brushed control panel, left of the corner
+    // screw and above the knobs (knob tops sit around y = 306). Text comes from
+    // the CMake project version (JucePlugin_VersionString), so it tracks 3.7.2 / 3.8.1
+    // etc. without a hard-coded string. Low-contrast, no branding.
+    {
+        const auto text = versionLabelText();
+        const auto area = Rectangle<float> (panelArea.getRight() - 100.0f,
+                                            panelArea.getY() + 4.0f, 68.0f, 16.0f);
+        g.setFont (uiFont (10.0f, false));
+        g.setColour ((lead ? Colour (0xffc8c8c8) : colours::creme).withAlpha (0.40f));
+        g.drawText (text, area, Justification::centredRight, false);
+    }
+
     // --- corner caps
     paintCornerCap (g, 0.0f, 0.0f, false, false);
     paintCornerCap (g, all.getRight(), 0.0f, true, false);
@@ -544,5 +557,10 @@ void AmpHead::paintStatic (Graphics& g, int m)
 String AmpHead::revisionPlateText (bool leadFaceplate)
 {
     return leadFaceplate ? String (CharPointer_UTF8 ("Rev3 \xc2\xb7 5150")) : String ("Rev3");
+}
+
+String AmpHead::versionLabelText()
+{
+    return String ("v") + JucePlugin_VersionString;
 }
 } // namespace jb::gui
