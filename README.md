@@ -1,4 +1,4 @@
-# juicyboi — heavy-riff preamp (Rev3, v3.7.0)
+# juicyboi — heavy-riff preamp (Rev3, v3.7.1)
 
 A desktop guitar preamp plugin / standalone app (e.g. guitar DI through a Focusrite
 interface) built with JUCE 9.
@@ -39,6 +39,11 @@ validated against ngspice (≤ 0.08 dB to 10 kHz) ([docs/pedal-tone.md](docs/ped
 Same plugin/app identity as Rev3 (`juicyboi Rev3`, `Jcb3`, `juicyboi Rev3.app`), so
 it installs over Rev3 and state carries over. Boost off is bit-identical to Rev3.
 Descriptive product names belong to their respective owners; no affiliation is implied.
+
+**Rev3.7.1 (v3.7.1): V1A off again.** Cory heard the Rev3.7.0 solved V1A as flubby and
+neck-pickup-like, so the Red v2 default is the V3A shelf + PI coupling voicing again (the
+tag `rev3.7.0-v3a-pi` sound, null to it). The V1A voicing stays reachable in code
+(`voicings::redV2SolvedV1A()`, tag `rev3.7.0`). The 5150 and Orange are still bit-identical to Rev3.6.
 
 **Rev3.7 (v3.7.0): a tighter Rectifier.** Red v2 gains three real Dual Rectifier parts
 the Rev2.4 tone was missing: the V3A cathode bypass shelf (R293 1.8K, C33 1µF, LDR10 ON in

@@ -62,7 +62,7 @@ int legacyRegression()
     // Boost tone/level stage, so they are held to a level window instead.
     // Rev3.7 (docs/rect-tight.md): Red v2 is tighter by default; the Rev2.4 nulls below
     // check the Rev3.6 Red v2 voicing (rev36RedVoicing hook), and rev37Regression()
-    // checks the Rev3.7 default against rect-rev3.7.f32.
+    // checks the Rev3.7.1 default against rect-rev3.7.1.f32.
     struct Rev36Red { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~Rev36Red() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } rev36Red;
     const auto result = renderRectRegression();
     const char* names[] = { "Red v1", "Red v2", "Orange" };
@@ -98,7 +98,7 @@ int legacyRegression()
 }
 
 /** Rev3.7 (docs/rect-tight.md): the Rev3.7 Red v2 default (V3A cathode shelf + PI coupling)
-    nulls against rect-rev3.7.f32, captured ONCE from the Rev3.7 build (b731df2 voicing = redV2() with solved V1A; rect-rev3.7-nov1a.f32 is the earlier V3A+PI-only capture from 6b497cf) with
+    nulls against rect-rev3.7.1.f32 = the V3A + PI voicing, captured ONCE from 6b497cf (same voicing as bdf76c4 / tag rev3.7.0-v3a-pi; renamed from rect-rev3.7-nov1a.f32). rect-rev3.7.0-v1a.f32 is the Rev3.7.0 capture with solved V1A (b731df2), kept as a reference with
     JB_CAPTURE_REV37=1 after the Rev3.6/Rev2.4 nulls, the 5150/Orange bit-identity and the
     tightness gate passed. Orange (Boost off and boosted) must stay bit-identical to the
     Rev3.6 path, and the Red v2 configs must actually differ from it. (Configs 0-2 are
@@ -108,7 +108,7 @@ int rev37Regression()
     const auto r37 = renderRectRegression();
     std::vector<float> r36;
     { struct G { bool was = JuicyboiAudioProcessor::rev36RedVoicing.exchange (true); ~G() { JuicyboiAudioProcessor::rev36RedVoicing = was; } } g; r36 = renderRectRegression(); }
-    const juce::File f (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.7.f32");
+    const juce::File f (juce::String (JUICYBOI_TEST_DIR) + "/rect-rev3.7.1.f32");
     if (std::getenv ("JB_CAPTURE_REV37") != nullptr)
     {
         f.deleteFile();
@@ -131,7 +131,7 @@ int rev37Regression()
         if (c >= 6) orangeDiff = std::max (orangeDiff, d36); else if (c >= 3) redMinDiff = std::min (redMinDiff, d36);
     }
     const bool nullOk = ok && err < 1.0e-5f, orangeOk = ok && orangeDiff == 0.0f, redOk = ok && redMinDiff > 1.0e-3f;
-    std::printf ("Rev3.7 Red v2 default nulls vs rect-rev3.7.f32: max error %.3g %s\n", (double) err, nullOk ? "ok" : "FAIL");
+    std::printf ("Rev3.7.1 Red v2 default nulls vs rect-rev3.7.1.f32: max error %.3g %s\n", (double) err, nullOk ? "ok" : "FAIL");
     std::printf ("Rev3.7 Orange bit-identical to Rev3.6 (diff %.3g): %s\n", (double) orangeDiff, orangeOk ? "ok" : "FAIL");
     std::printf ("Rev3.7 Red v2 configs differ from Rev3.6 (min max-diff %.3g): %s\n", (double) redMinDiff, redOk ? "ok" : "FAIL");
     return nullOk && orangeOk && redOk ? 0 : 1;

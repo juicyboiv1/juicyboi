@@ -10,7 +10,20 @@ switching sheet), kept only if it tightens (shorter LF tail, higher crest, less 
 mush before the 4x12 bump) without losing more than 0.5 dB above 1.5 kHz versus Rev3.6 and
 without lowering the centroid. The 5150 and Orange must stay bit-identical to Rev3.6.
 
-## Result
+## Rev3.7.1 (Dec 6 2026): V1A off again
+
+Cory on Rev3.7.0: "V1A introduced some flubbyness and neck pickup sound back into the amps.
+Less aggressive again." Rev3.7.1 makes the V3A shelf + PI coupling voicing (tag
+`rev3.7.0-v3a-pi`, bdf76c4) the Red v2 default again: `voicings::redV2()`. The solved-V1A
+voicing stays in the code as `voicings::redV2SolvedV1A()` (FullRender `JB_FR_VOICE="r.v1a=1"`)
+and as tag `rev3.7.0` (5378fec). Rev3.7.1 renders null (max diff 0) against the bdf76c4 build
+for Red v2 G7/G9 on all five riffs; Orange and the 5150 Lead are bit-identical to Rev3.6.
+Fixture: `rect-rev3.7.1.f32` (the 6b497cf V3A + PI capture, renamed from
+`rect-rev3.7-nov1a.f32`; not regenerated); the V1A capture is kept as `rect-rev3.7.0-v1a.f32`.
+Everything below "Result" describes the Rev3.7.0 investigation; where it says "default" for the
+V1A voicing, read Rev3.7.0. The Rev3.7.0-without-V1A numbers (columns "PI+V3A") are Rev3.7.1.
+
+## Result (Rev3.7.0)
 
 | | Rev3.6 | **Rev3.7 (default)** |
 |---|---|---|
@@ -20,7 +33,7 @@ without lowering the centroid. The 5150 and Orange must stay bit-identical to Re
 Bookmarks: Rev3.6.0 = tag `rev3.6.0` / branch `bookmark/rev3.6.0` (2018179). Rev3.7 **without**
 V1A (V3A shelf + PI coupling only) = tag `rev3.7.0-v3a-pi` (bdf76c4), if V1A's cost to the
 low end isn't liked. The Rev3.6 Red v2 is still in the code (`voicings::redV2Rev36()`, test
-hook `JuicyboiAudioProcessor::rev36RedVoicing`), and `redV2NoV1A()` is the V3A + PI voicing.
+hook `JuicyboiAudioProcessor::rev36RedVoicing`). Since Rev3.7.1 `redV2()` is the V3A + PI voicing and `redV2SolvedV1A()` the Rev3.7.0 one.
 
 ## Method
 
@@ -220,8 +233,8 @@ which is the "hi gain juice" difference that the schematic parts here do not tou
   Rk/Ck in Triode.h; solved V1A through `solvedStageMask` bit 0), `postRecoveryHpHz` / `postRecoveryGain`, plus
   `solvedStageMask`, `stageShelfCompensation` and `solvedMaskDrive` (per-stage solved 12AX7
   on top of the Rev2.4 curves). All default to Rev3.6 behaviour; `voicings::redV2()` sets
-  the Rev3.7 values (V3A shelf + PI coupling + solved V1A), `redV2NoV1A()` is V3A + PI only
-  and `redV2Rev36()` is Rev3.6.
+  the Rev3.7.1 values (V3A shelf + PI coupling), `redV2SolvedV1A()` adds the Rev3.7.0 solved
+  V1A, and `redV2Rev36()` is Rev3.6.
 * PluginProcessor: `rectPostHp` after the recovery stage, weighted by the Red v2 share and
   faded out by Preamp Out. With Preamp Out the real amp's own PI coupling follows the FX
   return. POWER on: RectPower still gets the uncoupled recovery output, because it has its
@@ -235,10 +248,10 @@ which is the "hi gain juice" difference that the schematic parts here do not tou
 * Rev2.4 / Rev3.6 nulls (`legacyRegression`, ResonanceTest section 7, RectPowerTest
   section 2, PitchShiftTest section 3 `rev3.6-bypass.f32`) run on the Rev3.6 Red v2 voicing
   (`rev36RedVoicing` hook). No Rev2.4 or Rev3.6 fixture was regenerated.
-* `rect-rev3.7.f32` (new, Rectifier only) was captured ONCE from the Rev3.7 voicing with V1A
-  (b731df2; `JB_CAPTURE_REV37=1`) after the gate (`rect-rev3.7-nov1a.f32` is the earlier
-  V3A + PI-only capture from 6b497cf, kept as a printed reference), the 5150/Orange bit-identity and the Rev3.6 nulls
-  passed. Reason: Red v2 changes on purpose. `rev37Regression` checks Red v2 nulls against it,
+* `rect-rev3.7.1.f32` (Rectifier only) is the V3A + PI capture from 6b497cf
+  (`JB_CAPTURE_REV37=1`, captured once after the 5150/Orange bit-identity and the Rev3.6 nulls
+  passed; renamed from `rect-rev3.7-nov1a.f32` in Rev3.7.1, not regenerated).
+  `rect-rev3.7.0-v1a.f32` is the Rev3.7.0 capture with V1A (b731df2), kept as a reference. Reason: Red v2 changes on purpose. `rev37Regression` checks Red v2 nulls against it,
   Orange is bit-identical to Rev3.6, and Red v2 really changed.
 * ResonanceTest: the 5150 and Orange fixture configs are bit-identical to Rev3.6 on the Rev3.7
   default, and Red v2 is within 1.5 dB.
