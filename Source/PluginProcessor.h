@@ -22,6 +22,7 @@
 #include "dsp/PitchShifter.h"
 #include "dsp/OutputCeiling.h"
 #include "dsp/RectPower.h"
+#include "dsp/RevFStages.h"
 
 /** juicyboi — heavy-riff preamp. Two amps, each with its OWN full settings set
     (Rev2.4, docs/per-amp-state.md); `preamp_model` picks the one you hear:
@@ -153,6 +154,8 @@ public:
         (redV2Rev36, = the Rev2.4 Red v2) so the Rev2.4 / Rev3.6 Rectifier fixtures can still
         be checked. Read in prepareToPlay. */
     static inline std::atomic<bool> rev36RedVoicing { false };
+    /** Rev3.9 test hook: the Rev3.7.2 Red v2 voicing (fixture nulls / A/B). */
+    static inline std::atomic<bool> rev372RedVoicing { false };
     /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
     jb::dsp::RectPowerVoicing rectPowerVoicing {};
     /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */
@@ -246,6 +249,8 @@ private:
     jb::dsp::SpeakerLoad rectSpeaker; // Red v2 power-amp / 4x12 low end (Rev2.3), POWER off
     jb::dsp::OnePole rectPostHp;      // Rev3.7: Red PI -> power-grid coupling (C31/C32 -> R223/R222), POWER off
     bool rectPostHpOn = false;
+    jb::dsp::CathodeFollowerV3B rectV3B; // Rev3.9: Red v2 V3B cathode follower (before the TMB)
+    jb::dsp::OtIron rectIron;            // Rev3.9: Red v2 562105 OT iron, POWER-off path
     float rectPostGain = 1.0f;
     jb::dsp::RectPower rectPower;     // Rev3.5 power section + supply + 4x12 load, POWER on
     bool rectPowerRunning = false;

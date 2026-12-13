@@ -122,6 +122,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     const auto osRate = sampleRate * oversampler.getFactor();
 
     if (rev36RedVoicing.load()) voicingA = dsp::voicings::redV2Rev36(); // Rev3.7 test hook
+    else if (rev372RedVoicing.load()) voicingA = dsp::voicings::redV2Rev372(); // Rev3.9 test hook
     lead5.configure (voicing5150, false);
     rhythm5.configure (voicing5150, true);
     lead5.setPreGain (p5LeadPre->load());
@@ -160,6 +161,8 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         rectPostGain = voicingA.postRecoveryGain;
         rectPostHp.setup (dsp::OnePole::Type::highPass, rectPostHpOn ? voicingA.postRecoveryHpHz : 10.0, osRate);
         rectPostHp.reset();
+        rectV3B.prepare (osRate, voicingA.v3bVoltsPerUnit);   // Rev3.9, Red v2 only
+        rectIron.prepare (osRate, voicingA.ironSatLevel, voicingA.ironFrohlichB, voicingA.ironHfHz, voicingA.ironAmount);
         // Rev3.5: power section; builds its shared tube tables on first use (message thread)
         rectPower.prepare (osRate, rectPowerVoicing, dsp::voicings::rectoSpeakerLoad());
         rectPowerRunning = false;
@@ -550,6 +553,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
     if (rectAudible && ! rectPathRunning)
     {
         oversampler.reset(); tone.reset(); rectRecovery.reset(); rectSpeaker.reset(); rectPostHp.reset();
+        rectV3B.reset(); rectIron.reset();
     }
     if (amp5Audible && ! amp5PathRunning)
     {
@@ -646,7 +650,8 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
 
                 // All cascades run (state stays warm); Red v1/v2 and
                 // Red/Orange switching are short equal-gain crossfades.
-                const auto a2 = runA   ? riffA.process (boosted, ch)   : 0.0f;
+                // Rev3.9: Red v2 only, the V3B cathode follower between V3A and the TMB
+                const auto a2 = runA   ? rectV3B.process (riffA.process (boosted, ch), ch) : 0.0f;
                 const auto a1 = runAv1 ? riffAv1.process (boosted, ch) : 0.0f;
                 // exact endpoints when settled (a gated-off cascade contributes nothing)
                 const auto a  = rvAmt >= 1.0f ? a2 : (rvAmt <= 0.0f ? a1 : a1 + rvAmt * (a2 - a1));
@@ -678,6 +683,14 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                     const auto h = rectPostHp.process (rec, ch) * rectPostGain;
                     const auto wh = spkAmt * (1.0f - poOs);
                     recP = wh >= 1.0f ? h : rec + wh * (h - rec);
+                }
+                // Rev3.9: 562105 OT iron (core saturation + leakage roll-off), Red v2 share,
+                // POWER-off path, faded out by Preamp Out like the PI coupling above.
+                if (rectIron.enabled())
+                {
+                    const auto h = rectIron.process (recP, ch);
+                    const auto wh = spkAmt * (1.0f - poOs);
+                    recP = wh >= 1.0f ? h : recP + wh * (h - recP);
                 }
                 const auto spk  = rectSpeaker.process (recP, ch);
                 // Full Amp (poOs == 0): exact previous blend, so Red v2 fixtures stay

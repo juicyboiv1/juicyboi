@@ -27,8 +27,8 @@ void PassiveToneStack::reset() noexcept
 
 void PassiveToneStack::setComponents (const TmbComponents& c) noexcept
 {
-    const std::array<double, 8> v { c.rt, c.rb, c.rm, c.rs, c.ct, c.cb, c.cm,
-                                    std::pow (10.0, c.makeupDb / 20.0) };
+    const std::array<double, 10> v { c.rt, c.rb, c.rm, c.rs, c.ct, c.cb, c.cm,
+                                     std::pow (10.0, c.makeupDb / 20.0), c.bassTaper, c.midTaper };
     bool changed = false;
     for (size_t i = 0; i < v.size(); ++i)
     {
@@ -100,13 +100,14 @@ TmbComponents PassiveToneStack::currentComponents() const noexcept
     TmbComponents c;
     c.rt = cur[3]; c.rb = cur[4]; c.rm = cur[5]; c.rs = cur[6];
     c.ct = cur[7]; c.cb = cur[8]; c.cm = cur[9];
+    c.bassTaper = cur[11]; c.midTaper = cur[12];
     return c;
 }
 
 tmb::Digital PassiveToneStack::transferFunction() const noexcept
 {
-    return tmb::bilinear (tmb::analog (currentComponents(), tmb::treblePosition (cur[0]), tmb::midPosition (cur[1]),
-                                       tmb::bassPosition (cur[2])), fs);
+    return tmb::bilinear (tmb::analog (currentComponents(), tmb::treblePosition (cur[0]), tmb::midPosition (cur[1], cur[12]),
+                                       tmb::bassPosition (cur[2], cur[11])), fs);
 }
 
 PassiveToneStack::StateSpace PassiveToneStack::solve() const noexcept
@@ -114,7 +115,7 @@ PassiveToneStack::StateSpace PassiveToneStack::solve() const noexcept
     // Nodal model, source node u (ideal), unknown nodes:
     enum { A, B, X, M, W, O, N };
     const auto c = currentComponents();
-    const auto t = tmb::treblePosition (cur[0]), m = tmb::midPosition (cur[1]), l = tmb::bassPosition (cur[2]);
+    const auto t = tmb::treblePosition (cur[0]), m = tmb::midPosition (cur[1], cur[12]), l = tmb::bassPosition (cur[2], cur[11]);
     const double gc[3] { c.ct * K, c.cb * K, c.cm * K };
 
     double Y[N][N] {};

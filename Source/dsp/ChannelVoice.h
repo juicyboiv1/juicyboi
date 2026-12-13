@@ -36,6 +36,10 @@ struct TmbComponents
     double cb = 20e-9;    // bass cap
     double cm = 20e-9;    // mid cap
     double makeupDb = 5.0; // after the stack: brings default-knob level back to Rev1
+    // Rev3.9: pot laws (resistance fraction at mid-rotation). 0.15 = the audio taper
+    // every stack used up to Rev3.7.2; 0.5 = linear. Only Red v2 changes bassTaper.
+    double bassTaper = 0.15;
+    double midTaper  = 0.5;
 };
 
 /** Speaker-load interaction parts (SpeakerLoad.h, Rev2.3). res = 0 -> bypass. */
@@ -118,6 +122,13 @@ struct ChannelVoicing
     // RectPower section already has it. 0 = off (Rev3.6). Only voicingA (Red) uses it.
     double postRecoveryHpHz = 0.0;
     float  postRecoveryGain = 1.0f; // level trim with that coupling (POWER-off path only)
+
+    // Rev3.9 (docs/rev3.9-revf-real.md), Red v2 only; 0 = off (Rev3.7.2):
+    double v3bVoltsPerUnit = 0.0;  // V3B cathode follower (RevFStages.h CathodeFollowerV3B)
+    double ironSatLevel = 0.0;     // 562105 OT iron on the POWER-off path (RevFStages.h OtIron)
+    double ironFrohlichB = 0.5;
+    double ironHfHz = 20000.0;
+    double ironAmount = 0.0;
 };
 
 namespace voicings
@@ -282,8 +293,35 @@ inline ChannelVoicing redV2SolvedV1A()
     return v;
 }
 
-/** Channel 1 — Red (default voicing = v2). */
-inline ChannelVoicing red() { return redV2(); }
+/** Rev3.7.2 Red v2 (= redV2() up to Rev3.7.2): A/B reference and fixture hook. */
+inline ChannelVoicing redV2Rev372() { return redV2(); }
+
+/** Rev3.9.0 Red v2 (default; docs/rev3.9-revf-real.md): Rev3.7.2 (V1A untouched) plus
+      1. V3B cathode follower in front of the TMB (RF-1F: R203 100K cathode, 216 V,
+         R224 220K V3A plate, R273 47K slope, C23/C24 .02u).
+      2. 562105 OT iron touch after the recovery stage (POWER-off path, Red share).
+      3. +1.0 dB stage gain at V2A and V2B (after the Gain pot and the 80 / 150 Hz
+         interstage high-passes; V1A unchanged), for denser saturation / sustain.
+      4. Bass pot law 10 % at mid-rotation instead of 15 % (calibration, see docs): the
+         1M bass rheostat only acts over its first ~20 % of resistance, so the old law
+         spent knob 5-10 on +1 dB. Network values unchanged (RF-1F). */
+inline ChannelVoicing redV2Rev39()
+{
+    auto v = redV2Rev372();
+    v.stages[1].gain = 11.781f;    // V2A 10.5 -> +1.0 dB
+    v.stages[2].gain = 9.649f;     // V2B 8.6 -> +1.0 dB
+    v.v3bVoltsPerUnit = 150.0;     // calibration: 1 unit of cascade output = 150 V of V3A plate swing
+    v.ironSatLevel = 0.5;          // calibration (no 562105 core data)
+    v.ironFrohlichB = 0.5;
+    v.ironHfHz = 14000.0;          // leakage / winding-C roll-off, calibration
+    v.ironAmount = 0.5;
+    v.tmb.bassTaper = 0.10;        // calibration (taper not printed on RF-1F)
+    v.postRecoveryGain = 1.120f;
+    return v;
+}
+
+/** Channel 1 — Red (default voicing = v2, Rev3.9). */
+inline ChannelVoicing red() { return redV2Rev39(); }
 
 /** Channel 2 — Orange: vintage / looser Dual Rec–style path.
     Softer TMB (500pF treble cap), fatter low-mids, slightly less gain. */

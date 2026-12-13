@@ -54,6 +54,17 @@ inline double potClamp (double p) noexcept { return std::clamp (p, potEnd, 1.0 -
 /** Knob (0..10) -> pot fractions. Bass audio taper, Treble and Mid linear
     (as printed on the 5150 sheet: LOW 1M A, HIGH 250K B, MID 50K B). */
 inline double bassPosition   (double knob) noexcept { return potClamp (audioTaper (knob / 10.0)); }
+/** Rev3.9: pot law with fraction m at mid-rotation (m = 0.15: audioTaper exactly, 0.5: linear). */
+inline double taper (double p, double m) noexcept
+{
+    if (m == 0.15) return audioTaper (p);
+    p = std::clamp (p, 0.0, 1.0);
+    if (std::abs (m - 0.5) < 1.0e-9) return p;
+    const auto base = ((1.0 - m) / m) * ((1.0 - m) / m);
+    return (std::pow (base, p) - 1.0) / (base - 1.0);
+}
+inline double bassPosition (double knob, double m) noexcept { return m == 0.15 ? bassPosition (knob) : potClamp (taper (knob / 10.0, m)); }
+inline double midPosition  (double knob, double m) noexcept { return m == 0.5 ? potClamp (knob / 10.0) : potClamp (taper (knob / 10.0, m)); }
 inline double treblePosition (double knob) noexcept { return potClamp (knob / 10.0); }
 inline double midPosition    (double knob) noexcept { return potClamp (knob / 10.0); }
 
@@ -222,8 +233,8 @@ private:
     }
 
     double fs = 48000.0, alphaPerSample = 0.001, K = 96000.0;
-    // current / target: treble, mid, bass knobs (0..10), rt, rb, rm, rs, ct, cb, cm, makeup gain
-    static constexpr int numState = 11;
+    // current / target: treble, mid, bass knobs (0..10), rt, rb, rm, rs, ct, cb, cm, makeup gain, bass taper, mid taper
+    static constexpr int numState = 13; // + bass / mid taper (Rev3.9)
     std::array<double, numState> cur {}, tgt {};
     bool haveComponents = false, haveKnobs = false, moving = false;
     int counter = 0;

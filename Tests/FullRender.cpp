@@ -89,6 +89,14 @@ void applyVoice (JuicyboiAudioProcessor& proc, const juce::String& spec)
         else if (key == "postGain") v.postRecoveryGain = (float) val;
         else if (key == "rev36") v = jb::dsp::voicings::redV2Rev36();
         else if (key == "v1a") v = jb::dsp::voicings::redV2SolvedV1A();
+        else if (key == "rev372") v = jb::dsp::voicings::redV2Rev372();
+        else if (key == "v3b") v.v3bVoltsPerUnit = val;
+        else if (key == "ironSat") v.ironSatLevel = val;
+        else if (key == "ironB") v.ironFrohlichB = val;
+        else if (key == "ironHf") v.ironHfHz = val;
+        else if (key == "ironAmt") v.ironAmount = val;
+        else if (key == "bassTaper") v.tmb.bassTaper = val;
+        else if (key == "midTaper") v.tmb.midTaper = val;
         else if (key == "kshelf") v.cathodeShelfMask = (unsigned) val;
         else if (key == "tmbBass") v.tmb.cb = val;
         else if (key == "tmbMid") v.tmb.cm = val;
@@ -146,6 +154,12 @@ int main (int argc, char** argv)
         {
             for (auto* id : { "cab_enable", "m5150_cab_enable" }) setParam (*p, id, cab ? 1.0f : 0.0f);
             c.set (*p);
+            // Rev3.9: env JB_FR_SET="pre_bass=2;pre_treble=7.5;od_enable=1" sets params after the config
+            if (const char* ps = std::getenv ("JB_FR_SET"))
+                for (auto item : juce::StringArray::fromTokens (ps, ";", ""))
+                    if (item.contains ("="))
+                        setParam (*p, item.upToFirstOccurrenceOf ("=", false, false).trim().toRawUTF8(),
+                                  (float) item.fromFirstOccurrenceOf ("=", false, false).getDoubleValue());
         }
         else
         {
