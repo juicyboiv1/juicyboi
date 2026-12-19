@@ -9,7 +9,7 @@ void Od808Stage::prepare (double sampleRate)
     clipper.setComponents (clipperComponents());
     clipper.prepare (fs);
     setParameters (0.5f, 0.5f, 1.0f);
-    post.prepare (fs, toneComponents(), outputComponents(), makeup);
+    post.prepare (fs, toneComponents(), outputComponents(), legacyMakeup.load() ? legacyRev3Makeup : makeup);
     snap();
     reset();
 }

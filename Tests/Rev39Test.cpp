@@ -32,6 +32,7 @@ std::vector<float> render (bool rev372, const std::function<void (juce::AudioPro
                            const std::function<void (juce::AudioProcessor&, long)>& atBlock = {})
 {
     JuicyboiAudioProcessor::rev372RedVoicing = rev372;
+    JuicyboiAudioProcessor::rev39RedVoicing  = ! rev372;
     std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
     p->setPlayConfigDetails (1, 2, sr, bs);
     setP (*p, "cab_enable", 0.0f); setP (*p, "m5150_cab_enable", 0.0f);
@@ -50,6 +51,7 @@ std::vector<float> render (bool rev372, const std::function<void (juce::AudioPro
         for (int i = 0; i < bs; ++i) out.push_back (buf.getSample (0, i));
     }
     JuicyboiAudioProcessor::rev372RedVoicing = true;
+    JuicyboiAudioProcessor::rev39RedVoicing  = false;
     return out;
 }
 double maxDiff (const std::vector<float>& a, const std::vector<float>& b)

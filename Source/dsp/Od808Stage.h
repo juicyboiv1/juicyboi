@@ -3,6 +3,7 @@
 #include "DiodeClipper.h"
 #include "Filters.h"
 #include "PedalTone.h"
+#include <atomic>
 
 namespace jb::dsp
 {
@@ -95,10 +96,15 @@ public:
     const OpAmpDiodeClipper& getClipper() const noexcept { return clipper; }
     PedalPostStage& getPost() noexcept { return post; }
 
-    /** Fixed output makeup (not part of the circuit): the top 12 dB of the Level
-        knob plus the circuit's in-band loss, set so the default Boost matches
-        Rev3's level. See docs/pedal-tone.md. */
-    static constexpr double makeup = 4.7643; // +13.56 dB
+    /** Fixed output makeup: Rev3.10 calibrates Level 10 (wiper = 1.0) to the
+        real physical Maxon OD808 circuit at Balance 100% (1.0x = no artificial
+        makeup above the solved 1N914 clipper + tone + emitter follower).
+        Previously 4.7643 (+13.56 dB) in Rev3.1..3.9. See docs/rev3.10-rect-real-clip.md. */
+    static constexpr double makeup = 1.0;
+    static constexpr double legacyRev3Makeup = 4.7643; // +13.56 dB (Rev3.1..3.9)
+    /** Rev3.10 test hook: pre-3.10 fixture tests run with Rev3.1..3.9 OD-808 makeup.
+        Always false in the shipped plugin (uses makeup = 1.0). */
+    static inline std::atomic<bool> legacyMakeup { false };
 
 private:
     double fs = 44100.0;

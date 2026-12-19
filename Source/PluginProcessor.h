@@ -156,6 +156,8 @@ public:
     static inline std::atomic<bool> rev36RedVoicing { false };
     /** Rev3.9 test hook: the Rev3.7.2 Red v2 voicing (fixture nulls / A/B). */
     static inline std::atomic<bool> rev372RedVoicing { false };
+    /** Rev3.10 test hook: the Rev3.9 Red v2 voicing (A/B regression). */
+    static inline std::atomic<bool> rev39RedVoicing { false };
     /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
     jb::dsp::RectPowerVoicing rectPowerVoicing {};
     /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */
@@ -254,7 +256,7 @@ private:
     float rectPostGain = 1.0f;
     jb::dsp::RectPower rectPower;     // Rev3.5 power section + supply + 4x12 load, POWER on
     bool rectPowerRunning = false;
-    float recoveryRed = 0.0f, recoveryOrange = 0.0f;
+    float recoveryRed = 0.0f, recoveryRedPreamp = 0.0f, recoveryOrange = 0.0f;
     bool odRunning = false, sd1Running = false; // Boost stages processed last frame
     bool od5Running = false, sd15Running = false;
     jb::dsp::GraphicEq graphicEq, leadGraphicEq; // Rectifier / 5150 GEQ-7 (Rev3.2: at 4x)

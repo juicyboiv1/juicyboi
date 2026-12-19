@@ -123,6 +123,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
 
     if (rev36RedVoicing.load()) voicingA = dsp::voicings::redV2Rev36(); // Rev3.7 test hook
     else if (rev372RedVoicing.load()) voicingA = dsp::voicings::redV2Rev372(); // Rev3.9 test hook
+    else if (rev39RedVoicing.load()) voicingA = dsp::voicings::redV2Rev39(); // Rev3.10 test hook
     lead5.configure (voicing5150, false);
     rhythm5.configure (voicing5150, true);
     lead5.setPreGain (p5LeadPre->load());
@@ -154,7 +155,10 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         dsp::RecoveryStage::Settings rs;
         rs.drive = voicingA.recoveryDrive;
         rs.bias  = voicingA.recoveryBias;
+        rs.positive = voicingA.recoveryPos;
+        rs.negative = voicingA.recoveryNeg;
         rs.outGain = voicingA.recoveryOutGain;
+        rs.outDcHz = voicingA.recoveryOutDcHz;
         rectRecovery.prepare (osRate, rs);
         rectSpeaker.prepare (osRate, voicingA.speakerLoad); // Rev2.3, Red v2 only
         rectPostHpOn = voicingA.postRecoveryHpHz > 0.0;      // Rev3.7, Red only (docs/rect-tight.md)
@@ -167,6 +171,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         rectPower.prepare (osRate, rectPowerVoicing, dsp::voicings::rectoSpeakerLoad());
         rectPowerRunning = false;
         recoveryRed = voicingA.recoveryDrive;
+        recoveryRedPreamp = voicingA.preampOutRecoveryDrive >= 0.0f ? voicingA.preampOutRecoveryDrive : voicingA.recoveryDrive;
         recoveryOrange = voicingB.recoveryDrive;
     }
     cab.prepare (sampleRate, maxChunk, numCh);
@@ -574,9 +579,10 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             const auto typeAmt = odTypeMix.getNextValue(); // 0 = OD-808, 1 = SD-1
             const auto chAmt   = channelMix.getNextValue();
             const auto rvAmt   = redVoiceMix.getNextValue(); // 0 = Red v1, 1 = Red v2
-            const auto recDrive = recoveryRed + chAmt * (recoveryOrange - recoveryRed);
             const auto spkAmt  = rvAmt * (1.0f - chAmt); // Red v2 share of the Rect output (Rev2.3)
             const auto poOs    = preampOutMixOs.getNextValue(); // 0 = Full Amp, 1 = skip SpeakerLoad
+            const auto redRecDrive = recoveryRed + poOs * (recoveryRedPreamp - recoveryRed);
+            const auto recDrive = redRecDrive + chAmt * (recoveryOrange - redRecDrive);
             // Rev3.5 power section: weight wP; Preamp Out auto-bypasses it (the
             // real amp's own power section follows the FX return).
             const auto pwOs    = rectPowerMixOs.getNextValue();

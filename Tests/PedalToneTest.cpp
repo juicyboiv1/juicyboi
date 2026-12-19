@@ -169,21 +169,25 @@ int pedalToneValidation()
 
     // 5) Level vs Rev3 (fixture guitar mix, 192 kHz stage render). Rev3 dB values were
     //    measured from the Rev3 build (926ef71) with tools/pedaltone/compare_rev3.py.
+    //    Rev3.10: OD-808 makeup is calibrated to 1.0 (exact physical circuit, -13.56 dB vs Rev3);
+    //    SD-1 is untouched and stays within 1 dB of Rev3.
     {
-        struct K { bool od; float drive, tone; double rev3Db; };
+        const bool prevLeg = jb::dsp::Od808Stage::legacyMakeup.exchange (false);
+        struct K { bool od; float drive, tone; double rev3Db; double expectedOffsetDb; };
         const K ks[] = {
-            { true, 0.2f, 0.5f, -12.556 }, { true, 0.5f, 0.5f, -11.801 }, { true, 1.0f, 0.5f, -10.988 },
-            { false, 0.2f, 0.5f, -9.987 }, { false, 0.5f, 0.5f, -7.706 }, { false, 1.0f, 0.5f, -7.116 },
+            { true, 0.2f, 0.5f, -12.556, -13.56 }, { true, 0.5f, 0.5f, -11.801, -13.56 }, { true, 1.0f, 0.5f, -10.988, -13.56 },
+            { false, 0.2f, 0.5f, -9.987, 0.0 },    { false, 0.5f, 0.5f, -7.706, 0.0 },    { false, 1.0f, 0.5f, -7.116, 0.0 },
         };
         double worst = 0.0;
         for (const auto& k : ks)
         {
             const auto d = (k.od ? guitarRmsDb<jb::dsp::Od808Stage> (k.drive, k.tone, 1.0f)
-                                 : guitarRmsDb<jb::dsp::Sd1Stage> (k.drive, k.tone, 1.0f)) - k.rev3Db;
-            std::printf ("pedal level vs Rev3: %s Drive %.0f Tone 5: %+.2f dB\n", k.od ? "OD-808" : "SD-1", 10.0 * k.drive, d);
+                                 : guitarRmsDb<jb::dsp::Sd1Stage> (k.drive, k.tone, 1.0f)) - (k.rev3Db + k.expectedOffsetDb);
+            std::printf ("pedal level vs expected: %s Drive %.0f Tone 5: %+.2f dB\n", k.od ? "OD-808" : "SD-1", 10.0 * k.drive, d);
             worst = std::max (worst, std::abs (d));
         }
-        check ("Boost output within 1 dB of Rev3 at Tone 5 (Drive 2/5/10)", worst < 1.0);
+        jb::dsp::Od808Stage::legacyMakeup = prevLeg;
+        check ("Boost output within 1 dB of target at Tone 5 (OD-808 Rev3.10 calibrated, SD-1 Rev3)", worst < 1.0);
     }
     return failures;
 }

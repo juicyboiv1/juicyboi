@@ -111,7 +111,11 @@ struct ChannelVoicing
     // at matched knobs (docs/diode-clippers.md, "Rev2.2 gain recovery").
     float recoveryDrive = 0.0f;
     float recoveryBias  = 0.40f;
+    float recoveryPos   = 1.30f; // Rev3.10: exposed for Red v2 symmetric recovery (default = Rev2.2..3.9)
+    float recoveryNeg   = 1.00f;
     float recoveryOutGain = 1.07f; // +0.6 dB: undoes the stage's compression at default knobs
+    double recoveryOutDcHz = 0.0;        // Rev3.10: output DC blocker Hz (0 = off, keeps pre-3.10 bit-identical)
+    float  preampOutRecoveryDrive = -1.0f; // Rev3.10: recovery drive in Preamp Out (< 0 = same as recoveryDrive)
 
     // Power-amp / 4x12 load interaction after the recovery stage (Rev2.3).
     // Default = bypass; only Red v2 sets it (rectoSpeakerLoad()).
@@ -320,8 +324,34 @@ inline ChannelVoicing redV2Rev39()
     return v;
 }
 
-/** Channel 1 — Red (default voicing = v2, Rev3.9). */
-inline ChannelVoicing red() { return redV2Rev39(); }
+/** Rev3.10.0 Red v2 (default; docs/rev3.10-rect-real-clip.md): calibrated against
+    a real Multi-Watt Triple Rectifier preamp out (CH 3 Modern, Boost OFF & ON).
+      1. V1A (stages[0]) and low-end HPs (inputTight 65 Hz, V2B 150 Hz) untouched.
+      2. Re-stage V2A (11.781 -> 7.5) and V2B (9.649 -> 3.2) with moderated bias /
+         grid-conduction hardness and cascade makeup (0.49 -> 0.62) so V2B stops
+         turning into a 61%-rail-pinned square wave and 20 ms dynamic spread opens
+         from 1.9 dB toward ~4.8 dB while keeping high-gain bite and tight palm mutes.
+      3. RecoveryStage: clean FX-send buffer in Preamp Out (drive 0.0), soft near-
+         symmetric Full-Amp recovery (drive 1.2, bias 0.04, pos 1.03, neg 1.00,
+         asymmetry within ±1 dB), and an unconditional 12 Hz output DC blocker. */
+inline ChannelVoicing redV2Rev310()
+{
+    auto v = redV2Rev39();
+    v.stages[1].gain = 7.5f;  v.stages[1].bias = 0.24f; v.stages[1].posHardness = 1.8f; v.stages[1].negHardness = 1.0f;
+    v.stages[2].gain = 3.2f;  v.stages[2].bias = 0.26f; v.stages[2].posHardness = 1.7f; v.stages[2].negHardness = 1.1f;
+    v.makeup = 0.62f;
+    v.recoveryDrive = 1.2f;
+    v.recoveryBias  = 0.04f;
+    v.recoveryPos   = 1.03f;
+    v.recoveryNeg   = 1.00f;
+    v.recoveryOutGain = 1.0f;
+    v.recoveryOutDcHz = 12.0;
+    v.preampOutRecoveryDrive = 0.0f;
+    return v;
+}
+
+/** Channel 1 — Red (default voicing = v2, Rev3.10). */
+inline ChannelVoicing red() { return redV2Rev310(); }
 
 /** Channel 2 — Orange: vintage / looser Dual Rec–style path.
     Softer TMB (500pF treble cap), fatter low-mids, slightly less gain. */
