@@ -58,6 +58,8 @@ namespace id
     inline constexpr const char* m5150High        = "m5150_high";
     inline constexpr const char* m5150RhythmPost  = "m5150_rhythm_post";
     inline constexpr const char* m5150LeadPost    = "m5150_lead_post";
+    // Rev3.11: 5150-inspired input jack (0 = Normal 6 dB pad, 1 = High; default High).
+    inline constexpr const char* m5150Input       = "m5150_input";
     // Appended after the 5150 slot set. 0 = Full Amp (default), 1 = Preamp Out.
     inline constexpr const char* preampOut        = "preamp_out";
     // Rev3.2 (appended): tuner pedal, shared by both amps. On = output muted.

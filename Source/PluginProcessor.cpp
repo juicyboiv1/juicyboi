@@ -61,6 +61,7 @@ JuicyboiAudioProcessor::JuicyboiAudioProcessor()
     p5High       = apvts.getRawParameterValue (params::id::m5150High);
     p5RhythmPost = apvts.getRawParameterValue (params::id::m5150RhythmPost);
     p5LeadPost   = apvts.getRawParameterValue (params::id::m5150LeadPost);
+    p5Input      = apvts.getRawParameterValue (params::id::m5150Input);
     pPreampOut   = apvts.getRawParameterValue (params::id::preampOut);
     pTunerOn     = apvts.getRawParameterValue (params::id::tunerOn);
     pTunerRef    = apvts.getRawParameterValue (params::id::tunerRef);
@@ -124,8 +125,12 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     if (rev36RedVoicing.load()) voicingA = dsp::voicings::redV2Rev36(); // Rev3.7 test hook
     else if (rev372RedVoicing.load()) voicingA = dsp::voicings::redV2Rev372(); // Rev3.9 test hook
     else if (rev39RedVoicing.load()) voicingA = dsp::voicings::redV2Rev39(); // Rev3.10 test hook
-    lead5.configure (voicing5150, false);
-    rhythm5.configure (voicing5150, true);
+    const auto v5 = rev3105150Voicing.load() ? dsp::voicing5150Rev310() : voicing5150;
+    lead5.configure (v5, false);
+    rhythm5.configure (v5, true);
+    const bool hi5 = p5Input->load() > 0.5f;
+    lead5.setHighInput (hi5);
+    rhythm5.setHighInput (hi5);
     lead5.setPreGain (p5LeadPre->load());
     rhythm5.setPreGain (p5RhythmPre->load());
     rhythm5.setSwitches (p5Bright->load() > 0.5f, p5Crunch->load() > 0.5f);
@@ -351,6 +356,9 @@ void JuicyboiAudioProcessor::updateParameters()
 
         lead5.setPreGain (p5LeadPre->load());
         rhythm5.setPreGain (p5RhythmPre->load());
+        const bool hi5 = p5Input->load() > 0.5f;
+        lead5.setHighInput (hi5);
+        rhythm5.setHighInput (hi5);
         rhythm5.setSwitches (p5Bright->load() > 0.5f, p5Crunch->load() > 0.5f);
         chMix5.setTargetValue (p5Channel->load() > 0.5f ? 1.0f : 0.0f);
         postLead5.setTargetValue (dsp::Power5150::postGain (p5LeadPost->load()));

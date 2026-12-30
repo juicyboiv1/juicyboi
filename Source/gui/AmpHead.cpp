@@ -75,6 +75,7 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
       standby (p.apvts, pid::bypass, "STBY", "ON", false),
       model (p.apvts, pid::preampModel, "5150", "RECT", true),
       channel (p.apvts, pid::channel, "ORNG", "RED", true),
+      input5 (p.apvts, pid::m5150Input, "HIGH", "NORMAL", true),
       channel5 (p.apvts, pid::m5150Channel, "LEAD", "RHY", true),
       bright (p.apvts, pid::m5150Bright, "BRT", "OFF", true),
       crunch (p.apvts, pid::m5150Crunch, "CRN", "OFF", true),
@@ -91,6 +92,7 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
     standby.extraTip = "Standby = plugin bypass (latency-aligned dry signal).";
     model.extraTip = "Swaps amps: Rectifier (Red/Orange) or 5150-inspired. Each amp keeps its own knobs, boost, EQ, cab and gate.";
     channel.extraTip = "Rectifier channel: Red (Ch1) or Orange (Ch2).";
+    input5.extraTip = "5150-inspired input jack: HIGH (11K series, full level) or NORMAL (22K/22K 6 dB pad).";
     channel5.extraTip = "5150 channel: Rhythm or Lead (each has its own Pre and Post Gain).";
     bright.extraTip = "Rhythm Bright: treble boost through the Rhythm Pre Gain (strongest at low Pre). Rhythm channel only.";
     crunch.extraTip = "Rhythm Crunch: more gain and a tighter Rhythm pre network. Rhythm channel only.";
@@ -101,7 +103,7 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
                        "feedback through R276 47K. Rectifier is the Silicon Diode.";
     for (auto* t : { &standby, &model })
         addAndMakeVisible (*t);
-    for (auto* t : { &channel, &channel5, &bright, &crunch, &power, &powerTubes, &ampMode })
+    for (auto* t : { &channel, &input5, &channel5, &bright, &crunch, &power, &powerTubes, &ampMode })
         addChildComponent (*t);
     addAndMakeVisible (pilot);
     for (auto& l : knobLabels)
@@ -189,6 +191,7 @@ void AmpHead::updateFaceplate()
     channel.setVisible (rect);
     for (auto* t : { &power, &powerTubes, &ampMode })
         t->setVisible (rect);
+    input5.setVisible (! rect);
     channel5.setVisible (! rect);
     bright.setVisible (! rect);
     crunch.setVisible (! rect);
@@ -198,6 +201,7 @@ void AmpHead::updateFaceplate()
     const bool rhythm = ! channel5.isOne();
     bright.setEnabled (rhythm);
     crunch.setEnabled (rhythm);
+    input5.setAlpha (a);
     channel5.setAlpha (a);
     bright.setAlpha (a * (rhythm ? 1.0f : 0.45f));
     crunch.setAlpha (a * (rhythm ? 1.0f : 0.45f));
@@ -248,7 +252,7 @@ void AmpHead::layoutKnobs (int m)
     // Rev3.5.1: the Rectifier faceplate has six evenly spaced switches (52 px pitch, 42 px
     // wide): PWR, 6L6/EL34, MDRN/VINT, STBY, 5150/RECT, RED/ORNG. The 5150 layout is unchanged.
     auto place = [] (Component& c, int cx, int w) { c.setBounds (Rectangle<int> (w, 104).withCentre ({ cx, panelCentreY })); };
-    if (m == 1) { place (standby, 252, 46); place (model, 306, 46); }
+    if (m == 1) { place (standby, 194, 44); place (model, 244, 44); place (input5, 298, 52); }
     else
     {
         Component* row[] { &power, &powerTubes, &ampMode, &standby, &model, &channel };
@@ -290,7 +294,7 @@ void AmpHead::layoutKnobs (int m)
 void AmpHead::resized()
 {
     auto place = [] (Component& c, int cx, int w, int h) { c.setBounds (Rectangle<int> (w, h).withCentre ({ cx, panelCentreY })); };
-    place (channel5, 356, 42, 104);
+    place (channel5, 352, 44, 104);
     place (bright,   400, 42, 104);
     place (crunch,   444, 42, 104);
     layoutKnobs (shownModel < 0 ? 0 : shownModel);
@@ -511,8 +515,8 @@ void AmpHead::paintStatic (Graphics& g, int m)
     // --- Revision plate (next to the controls)
     {
         const auto text = revisionPlateText (lead);
-        const auto w = lead ? 150.0f : 82.0f; // Rev3.5: Rectifier plate narrower (power switches)
-        const auto plate = Rectangle<float> (lead ? 60.0f : 46.0f, (float) panelCentreY - 17.0f, w, 34.0f);
+        const auto w = lead ? 116.0f : 82.0f; // Rev3.5 / Rev3.11: room for six switches on both faceplates
+        const auto plate = Rectangle<float> (46.0f, (float) panelCentreY - 17.0f, w, 34.0f);
         g.setColour (Colours::black.withAlpha (0.6f));
         g.fillRoundedRectangle (plate.translated (1.0f, 2.0f), 4.0f);
         Path pp; pp.addRoundedRectangle (plate, 4.0f);

@@ -285,16 +285,176 @@ struct Stage5150
     float drive, bias, positive, negative, attenuation;
 };
 
+//==============================================================================
+/** Peavey EVH 5150 input jack network (drawing 81501510, sheet 1 of 3, rev B):
+      J37 HIGH:   R27 22K || R30 22K = 11K series, no shunt (Thevenin Vth = 1.0 Vin, Rth = 11K)
+      J39 NORMAL: R30 22K series, R27 22K to ground (Thevenin Vth = 0.5 Vin, Rth = 11K)
+      Both: C20 39 pF to ground at input node -> C15 0.1 uF series coupling ->
+            R25 1M to ground -> R22 68K grid stopper -> V1A grid (C_miller ~136 pF).
+    Because the Thevenin source impedance looking back into the jacks is 11K in
+    both modes, the 3-node MNA matrix is constant at a given sample rate and
+    switching HIGH <-> NORMAL is a 20 ms smoothed input pad (1.0 <-> 0.5),
+    mathematically exact at both endpoints and click-free during transitions. */
+class InputNetwork5150
+{
+public:
+    static constexpr double kR27 = 22.0e3, kR30 = 22.0e3;
+    static constexpr double kC20 = 39.0e-12, kC15 = 0.1e-6;
+    static constexpr double kR25 = 1.0e6, kR22 = 68.0e3, kCMiller = 136.0e-12;
+
+    void prepare (double sampleRate) noexcept
+    {
+        fs = sampleRate;
+        smoothing = (float) (1.0 - std::exp (-1.0 / (0.020 * fs)));
+        padNow = padTarget;
+        rebuild();
+        reset();
+    }
+
+    void reset() noexcept { for (auto& ch : st) for (auto& c : ch) c = {}; }
+    void setHighInput (bool high) noexcept { padTarget = high ? 1.0f : 0.5f; }
+    void snap() noexcept { padNow = padTarget; }
+
+    void beginFrame() noexcept
+    {
+        if (std::abs (padNow - padTarget) > 1.0e-6f)
+        {
+            padNow += smoothing * (padTarget - padNow);
+            if (std::abs (padNow - padTarget) <= 1.0e-6f) padNow = padTarget;
+        }
+    }
+
+    inline float process (float xIn, int ch) noexcept
+    {
+        auto& s = st[(size_t) ch];
+        const double vth = (double) (xIn * padNow);
+        double b[N] {};
+        b[0] = gTh * vth;
+        double ieq[NC];
+        for (int k = 0; k < NC; ++k)
+        {
+            ieq[k] = gc[k] * s[k].v + s[k].i;
+            if (capA[k] >= 0) b[capA[k]] += ieq[k];
+            if (capB[k] >= 0) b[capB[k]] -= ieq[k];
+        }
+        double v[N];
+        for (int r = 0; r < N; ++r)
+        {
+            double acc = 0.0;
+            for (int c = 0; c < N; ++c) acc += inv[r][c] * b[c];
+            v[r] = acc;
+        }
+        for (int k = 0; k < NC; ++k)
+        {
+            const auto va = capA[k] >= 0 ? v[capA[k]] : 0.0;
+            const auto vb = capB[k] >= 0 ? v[capB[k]] : 0.0;
+            s[k].v = va - vb;
+            s[k].i = gc[k] * s[k].v - ieq[k];
+        }
+        return (float) v[2];
+    }
+
+    /** Analytic |H(f)| from explicit R27/R30/C20/C15/R25/R22/C_miller nodal equations. */
+    static double magnitude (bool high, double f) noexcept
+    {
+        using C = std::complex<double>;
+        const C s (0.0, 2.0 * kPi * f);
+        const double rSer = high ? (kR27 * kR30) / (kR27 + kR30) : kR30;
+        const double gSh  = high ? 0.0 : (1.0 / kR27);
+        C y[N][N] {};
+        auto add = [&] (int a, int b, C g)
+        {
+            if (a >= 0) y[a][a] += g;
+            if (b >= 0) y[b][b] += g;
+            if (a >= 0 && b >= 0) { y[a][b] -= g; y[b][a] -= g; }
+        };
+        add (0, -1, 1.0 / rSer + gSh + s * kC20);
+        add (0,  1, s * kC15);
+        add (1, -1, 1.0 / kR25);
+        add (1,  2, 1.0 / kR22);
+        add (2, -1, s * kCMiller);
+        C rhs[N] { 1.0 / rSer, 0.0, 0.0 };
+        for (int c = 0; c < N; ++c)
+        {
+            int piv = c;
+            for (int r = c + 1; r < N; ++r) if (std::abs (y[r][c]) > std::abs (y[piv][c])) piv = r;
+            for (int k = 0; k < N; ++k) std::swap (y[c][k], y[piv][k]);
+            std::swap (rhs[c], rhs[piv]);
+            for (int r = 0; r < N; ++r)
+            {
+                if (r == c) continue;
+                const auto m = y[r][c] / y[c][c];
+                for (int k = 0; k < N; ++k) y[r][k] -= m * y[c][k];
+                rhs[r] -= m * rhs[c];
+            }
+        }
+        return std::abs (rhs[2] / y[2][2]);
+    }
+
+private:
+    static constexpr int N = 3, NC = 3;
+    // cap 0: C20 (0->gnd), cap 1: C15 (0->1), cap 2: C_miller (2->gnd)
+    static constexpr int capA[NC] { 0, 0, 2 };
+    static constexpr int capB[NC] { -1, 1, -1 };
+
+    void rebuild() noexcept
+    {
+        const auto T2 = 2.0 * fs;
+        gc[0] = T2 * kC20; gc[1] = T2 * kC15; gc[2] = T2 * kCMiller;
+        gTh = (kR27 + kR30) / (kR27 * kR30); // 1 / 11K
+        double y[N][N] {};
+        auto add = [&] (int a, int b, double g)
+        {
+            if (a >= 0) y[a][a] += g;
+            if (b >= 0) y[b][b] += g;
+            if (a >= 0 && b >= 0) { y[a][b] -= g; y[b][a] -= g; }
+        };
+        add (0, -1, gTh);
+        add (1, -1, 1.0 / kR25);
+        add (1,  2, 1.0 / kR22);
+        for (int k = 0; k < NC; ++k) add (capA[k], capB[k], gc[k]);
+        double a[N][2 * N] {};
+        for (int r = 0; r < N; ++r) { for (int c = 0; c < N; ++c) a[r][c] = y[r][c]; a[r][N + r] = 1.0; }
+        for (int c = 0; c < N; ++c)
+        {
+            int piv = c;
+            for (int r = c + 1; r < N; ++r) if (std::abs (a[r][c]) > std::abs (a[piv][c])) piv = r;
+            if (piv != c) for (int k = 0; k < 2 * N; ++k) std::swap (a[c][k], a[piv][k]);
+            const auto d = a[c][c];
+            for (int k = 0; k < 2 * N; ++k) a[c][k] /= d;
+            for (int r = 0; r < N; ++r)
+            {
+                if (r == c) continue;
+                const auto m = a[r][c];
+                if (m == 0.0) continue;
+                for (int k = 0; k < 2 * N; ++k) a[r][k] -= m * a[c][k];
+            }
+        }
+        for (int r = 0; r < N; ++r) for (int c = 0; c < N; ++c) inv[r][c] = a[r][N + c];
+    }
+
+    struct Cap { double v = 0.0, i = 0.0; };
+    double fs = 192000.0, gTh = 1.0 / 11.0e3;
+    double gc[NC] {};
+    double inv[N][N] {};
+    float smoothing = 0.001f, padNow = 1.0f, padTarget = 1.0f;
+    std::array<std::array<Cap, NC>, kMaxChannels> st {};
+};
+
 /** All tunables of the 5150 model in one place (docs/5150.md has the derivations). */
 // Rev2.4 tuned values (docs/5150.md "Tuning"): the stage hp corners are tuned stand-ins for the
 // cathode-bypass / coupling shelves, set so 80-110 Hz and the 40 Hz difference tone match Red v2.
 struct Voicing5150
 {
+    // Rev3.11 (docs/rev3.11-5150-input-v2a.md): V1A/V1B re-staged for earlier saturation,
+    // V2A rebuilt from real 39K cold stage (R1 100K, R15 39K) + C1 .022uF coupling HP (11.17 Hz).
+    bool   useInputNetwork = true;
+    double v2aOutHpHz      = 11.17; // C1 0.022 uF into R7 220K + R11 330K + V2A plate 97.6K
     std::array<Stage5150, 6> stages {{
         //  hp     lp(real)  lp2      drive  bias   pos    neg    atten
-        {  25.0, 13000.0,    0.0,     1.4f, 0.04f, 1.10f, 0.92f, 0.72f }, // V1A: R22 68K+22K jack, ~136 pF Miller
-        {  45.0,  2300.0,    0.0,     7.0f, 0.05f, 1.15f, 0.90f, 0.48f }, // V1B: ~720K (R82 470K + pot) x ~100 pF Miller
-        {  55.0, 30000.0,    0.0,     4.2f, 0.32f, 3.20f, 0.72f, 0.68f }, // V2A cold (39K unbypassed): ~340K x ~12 pF
+        {  25.0, 13000.0,    0.0,     4.8f, 0.04f, 1.10f, 0.92f, 0.22f }, // V1A: R22 68K + ~136 pF Miller (in InputNetwork5150)
+        {  45.0,  2300.0,    0.0,     9.5f, 0.05f, 1.15f, 0.90f, 0.37f }, // V1B: ~720K (R82 470K + pot) x ~100 pF Miller
+        {  55.0, 30000.0,    0.0,     3.5f,-0.10f, 0.90f, 1.35f, 0.37f }, // V2A cold (R1 100K, R15 39K unbypassed): ~340K x ~12 pF
         {  70.0,  2100.0, 4400.0,     7.0f, 0.07f, 1.20f, 0.90f, 0.42f }, // V2B: C46 1nF on ~75K, then R7 220K x ~120 pF
         {  65.0, 22700.0,    0.0,     4.4f,-0.15f, 1.10f, 0.95f, 0.60f }, // V5B: R32/R101 ~91K x ~77 pF
         {  25.0,  2200.0,    0.0,     4.5f, 0.25f, 1.05f, 0.95f, 1.00f }  // V5A: R87/R88/R91 ~1.5M x ~47 pF
@@ -312,8 +472,8 @@ struct Voicing5150
     // tone); true = the Rev3-Rev3.5.1 solved stages (tests/tools A/B reference only).
     bool solvedTriodes = false;
     double outLpHz = 12000.0;    // power-section / OT bandwidth stand-in (not a preamp part)
-    float  outGain = 0.72f;
-    float  preGainTrim = 3.0f;   // level into V1B after the Pre Gain network
+    float  outGain = 0.70f;      // Rev3.11: level-matched to Rev3.10
+    float  preGainTrim = 3.3f;   // Rev3.11: level into V1B after the Pre Gain network
     // Cathode-bypass give-back (Triode.h ShelfEq, 1 = full loss restored, 0 = bare
     // schematic). Rev3: 0.8 on every bypassed stage. Rev3.4 (docs/tone-tight.md):
     // V1A (R12 1.8K, C3 1uF: shelf from ~88 Hz) goes to 0.2, close to the real
@@ -367,6 +527,20 @@ inline const Voicing5150& defaultVoicing5150() noexcept
     return v;
 }
 
+/** Rev3.10 / Rev2.4 5150 voicing (test hook for pre-3.11 regression fixtures). */
+inline Voicing5150 voicing5150Rev310() noexcept
+{
+    Voicing5150 v;
+    v.useInputNetwork = false;
+    v.v2aOutHpHz = 0.0;
+    v.stages[0] = { 25.0, 13000.0, 0.0, 1.4f, 0.04f, 1.10f, 0.92f, 0.72f };
+    v.stages[1] = { 45.0,  2300.0, 0.0, 7.0f, 0.05f, 1.15f, 0.90f, 0.48f };
+    v.stages[2] = { 55.0, 30000.0, 0.0, 4.2f, 0.32f, 3.20f, 0.72f, 0.68f };
+    v.preGainTrim = 3.0f;
+    v.outGain = 0.72f;
+    return v;
+}
+
 /** The six-stage cascade with its Pre Gain network. One instance per channel. */
 class Cascade5150
 {
@@ -387,6 +561,8 @@ public:
             map[i] = triode::mapStage (voicing.tubes[i], s.drive, s.bias, s.positive, s.negative, (double) (rhythm ? voicing.rhythmTriodeDrive[i] : voicing.triodeDrive[i]));
             map[i].outScale *= s.attenuation;
         }
+        inputNet.prepare (fs);
+        v2aOutHp.setup (OnePole::Type::highPass, voicing.v2aOutHpHz > 0.0 ? voicing.v2aOutHpHz : 12.0, fs); v2aOutHp.reset();
         shelf.setup (voicing.rhythmV1bShelfN, voicing.rhythmV1bShelfD, fs); shelf.reset();
         out.setup (OnePole::Type::lowPass, voicing.outLpHz, fs); out.reset();
         dc.setup (OnePole::Type::highPass, 12.0, fs); dc.reset();
@@ -403,13 +579,15 @@ public:
     void reset() noexcept
     {
         for (size_t i = 0; i < 6; ++i) { hp[i].reset(); lp[i].reset(); lp2[i].reset(); tube[i].reset(); shelfEq[i].reset(); }
-        shelf.reset(); out.reset(); dc.reset(); net.reset();
+        inputNet.reset(); v2aOutHp.reset(); shelf.reset(); out.reset(); dc.reset(); net.reset();
     }
 
     void setPreGain (float knob) noexcept { net.setKnob ((double) knob); }
+    void setHighInput (bool high) noexcept { inputNet.setHighInput (high); }
     void setSwitches (bool bright, bool crunch) noexcept { brightTarget = bright ? 1.0f : 0.0f; crunchTarget = crunch ? 1.0f : 0.0f; }
     void snap() noexcept
     {
+        inputNet.snap();
         crunchNow = crunchTarget; brightNow = brightTarget;
         if (rhythm) net.setParts (rhythmPreParts (brightNow, crunchNow));
         net.snap();
@@ -427,6 +605,7 @@ public:
             if (++morphCounter >= 8) { morphCounter = 0; net.setParts (rhythmPreParts (brightNow, crunchNow)); }
             if (crunchNow == crunchTarget && brightNow == brightTarget) net.setParts (rhythmPreParts (brightNow, crunchNow));
         }
+        inputNet.beginFrame();
         net.beginFrame();
     }
 
@@ -434,16 +613,18 @@ public:
     {
         const auto& st = voicing.stages;
         // V2A grid divider: Rhythm has R20 220K in shunt; Crunch lifts it.
+        if (voicing.useInputNetwork) x = inputNet.process (x, ch);
         const auto v2aLoss = rhythm ? voicing.rhythmV2aGridLoss + crunchNow * (1.0f - voicing.rhythmV2aGridLoss) : 1.0f;
         for (size_t i = 0; i < 6; ++i)
         {
             const auto& s = st[i];
             x = hp[i].process (x, ch);
-            x = lp[i].process (x, ch);
+            if (! (i == 0 && voicing.useInputNetwork)) x = lp[i].process (x, ch);
             if (s.lp2 > 0.0) x = lp2[i].process (x, ch);
             if (i == 1 && rhythm) x = shelf.process (x, ch);
             x = ! voicing.solvedTriodes ? -shape::triode (x * s.drive, s.bias, s.positive, s.negative) * s.attenuation
                                     : (float) (tube[i].process (shelfEq[i].process ((double) x, ch) * map[i].inScale, ch) * map[i].outScale); // Rev3 solved stage
+            if (i == 2 && voicing.v2aOutHpHz > 0.0) x = v2aOutHp.process (x, ch);
             if (i == 0) x = net.process (x, ch) * voicing.preGainTrim
                              * (rhythm ? voicing.rhythmTrim + crunchNow * (voicing.rhythmCrunchTrim - voicing.rhythmTrim) : 1.0f);
             if (i == 1) x *= v2aLoss;
@@ -460,6 +641,8 @@ private:
     std::array<TriodeStage, 6> tube;
     std::array<ShelfEq, 6> shelfEq {};
     std::array<triode::StageMap, 6> map {};
+    InputNetwork5150 inputNet;
+    OnePole v2aOutHp;
     ShelfOnePole shelf;
     OnePole out, dc;
     PreGainNetwork net;

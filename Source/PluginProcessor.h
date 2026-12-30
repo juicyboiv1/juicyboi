@@ -158,6 +158,8 @@ public:
     static inline std::atomic<bool> rev372RedVoicing { false };
     /** Rev3.10 test hook: the Rev3.9 Red v2 voicing (A/B regression). */
     static inline std::atomic<bool> rev39RedVoicing { false };
+    /** Rev3.11 test hook: the Rev3.10 5150-inspired voicing (pre-3.11 fixtures). */
+    static inline std::atomic<bool> rev3105150Voicing { false };
     /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
     jb::dsp::RectPowerVoicing rectPowerVoicing {};
     /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */
@@ -224,6 +226,7 @@ private:
     std::atomic<float>* p5High = nullptr;
     std::atomic<float>* p5RhythmPost = nullptr;
     std::atomic<float>* p5LeadPost = nullptr;
+    std::atomic<float>* p5Input = nullptr;
     std::atomic<float>* pPreampOut = nullptr; // 0 = Full Amp, 1 = Preamp Out
     std::atomic<float>* pTunerOn = nullptr;   // Rev3.2
     std::atomic<float>* pTunerRef = nullptr;

@@ -20,6 +20,7 @@ int legacyRegression();
 int rev37Regression();
 int rev39Test();
 int rev310Test();
+int rev311Test();
 int triodeValidation();
 int modelValidation();
 int presenceValidation();
@@ -52,6 +53,8 @@ int main()
     // Rev3.10: pre-3.10 fixture tests run with the Rev3.1..3.9 OD-808 makeup; rev310Test
     // and pedalToneValidation switch it off to test the calibrated Rev3.10 OD-808.
     jb::dsp::Od808Stage::legacyMakeup = true;
+    // Rev3.11: pre-3.11 fixture tests run with the Rev3.10 5150 voicing; rev311Test switches it off.
+    JuicyboiAudioProcessor::rev3105150Voicing = true;
     std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
 
     const double sr = 48000.0;
@@ -65,7 +68,7 @@ int main()
     const juce::StringArray only = juce::StringArray::fromTokens (std::getenv ("JB_ONLY") != nullptr ? std::getenv ("JB_ONLY") : "", ",", "");
     int failures = 0;
     auto run = [&] (const char* name, int (*fn)()) { if (only.isEmpty() || only.contains (name)) failures += fn(); };
-    run ("legacy", legacyRegression); run ("rev37", rev37Regression); run ("rev39", rev39Test); run ("rev310", rev310Test); run ("model", modelValidation); run ("presence", presenceValidation);
+    run ("legacy", legacyRegression); run ("rev37", rev37Regression); run ("rev39", rev39Test); run ("rev310", rev310Test); run ("rev311", rev311Test); run ("model", modelValidation); run ("presence", presenceValidation);
     run ("resonance", resonanceValidation); run ("taper", levelTaperValidation); run ("editor", editorValidation);
     run ("tonestack", toneStackValidation); run ("clipper", clipperValidation); run ("speaker", speakerLoadValidation);
     run ("amp5150", amp5150Validation); run ("perAmp", perAmpValidation); run ("preampOut", preampOutValidation);
