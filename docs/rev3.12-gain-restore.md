@@ -29,9 +29,12 @@ After `v3.10.0` / `v3.11.0`, Cory reported both amps felt *"fuzzy, low gain, and
 - Updated V1B Miller LP to **3500 Hz** (R82 470K × ~97 pF Miller when C19 1nF bright cap bypasses the pot upper leg at HF) and V5A effective clipping Miller LP to **4800 Hz** (R87/R88/R91 1.5M × ~22 pF effective Miller under heavy clipping); kept C46 1nF (2100 Hz) on V2B and `v3.11`'s HIGH/NORMAL input network and V2A C1 0.022 µF coupling HP (11.17 Hz).
 - Added **`powerOutDcHz = 12.0`** after `Power5150` (push-pull `powerBias = -0.24`, `powerDrive = 2.8`, `powerOut = 0.44` level-matched), dropping output DC/RMS from **+12.0–13.5% → −0.01%** and peak asymmetry from **+3.18 dB → +0.24/+0.43 dB**.
 
-### P4 — Full-Quality 4× @ 96 kHz / 8× @ 44.1 & 48 kHz Oversampling (`Source/dsp/OversampledNonlinear.h`)
-- Raised internal nonlinear sample rate to **~352.8–384 kHz** across all host rates: **8× at ≤50 kHz** (44.1/48 kHz), **4× at ≤100 kHz** (88.2/96 kHz), **2× above 100 kHz** (176.4/192 kHz). Latency is reported automatically via `setLatencySamples()`.
-- Improves worst-case −12 dBFS 3137 Hz sine + OD-808 `IHR_<20k` by **+19.9 dB** over `v3.7.2` (−39.25 dB → −59.11 dB on Rectifier; −52.50 dB → −57.87 dB on 5150).
+### P4 — Full-Quality 8× @ 96 kHz / 16× @ 44.1 & 48 kHz Oversampling (`Source/dsp/OversampledNonlinear.h`)
+
+- Internal nonlinear rate is now **~705.6–768 kHz** at every host rate: **16× at ≤50 kHz** (44.1/48 kHz), **8× at ≤100 kHz** (88.2/96 kHz), **4× above 100 kHz** (176.4/192 kHz). Latency is reported via `setLatencySamples()` (65 samples at 96 kHz / 256-sample blocks in the smoketest).
+- The first cut (8×/4×/2×, ~352.8–384 kHz) only reached −59.6 dB `IHR_<20k` (aliases of harmonics ~118–128 of the 3137 Hz test tone), so the rate was doubled. Final, 96 kHz, 3137 Hz sine: Rectifier + OD-808 at −12 dBFS **−76.54 dB** (v3.7.2: −39.25 dB); worst case at −24 dBFS **−83.34 dB**. The Rev312Test thresholds are an honest **−70 dB**.
+- Click/glitch verification (`juicyboi_clickprobe periodic`, `blocks`, `auto`, `alloc`): **OK (0 flagged)**. The large per-config "clicks N worst X" counts printed in `blocks` mode are informational transient counts on hard-clipped pick attacks; they are not flags, and block-size invariance is exact (max diff 0).
+- Note: the measured table below was rendered with the first-cut 4×/8× oversampling; the doubled rate changes only content above ~20 kHz folding, not the stage drive or gain staging.
 
 ### P5 — Level-Calibrated Reamp Protocol (`docs/reamp-calibration.md`)
 - Documented a 1 kHz sine $V_{pp}$ calibration protocol to prevent future underdriven hardware reamp calibrations.

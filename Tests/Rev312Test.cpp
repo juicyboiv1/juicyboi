@@ -210,13 +210,14 @@ int rev312Test()
 {
     gFail = 0;
     AllHooksOff guard;
-    std::printf ("\n--- Rev3.12 Gain restoration, solved 5150 triodes & 4x/8x oversampling ---\n");
+    std::printf ("\n--- Rev3.12 Gain restoration, solved 5150 triodes & 8x/16x oversampling ---\n");
 
-    // 1. Oversampling rate table (4x @ 96 kHz, 8x @ 44.1/48 kHz) & latency reported
+    // 1. Oversampling rate table (8x @ 96 kHz, 16x @ 44.1/48 kHz) & latency reported
     {
-        check (OversampledNonlinear::factorLog2For (44100.0) == 3, "44.1 kHz oversampling = 8x (log2=3)", (double) OversampledNonlinear::factorLog2For (44100.0));
-        check (OversampledNonlinear::factorLog2For (48000.0) == 3, "48 kHz oversampling = 8x (log2=3)", (double) OversampledNonlinear::factorLog2For (48000.0));
-        check (OversampledNonlinear::factorLog2For (96000.0) == 2, "96 kHz oversampling = 4x (log2=2)", (double) OversampledNonlinear::factorLog2For (96000.0));
+        check (OversampledNonlinear::factorLog2For (44100.0) == 4, "44.1 kHz oversampling = 16x (log2=4)", (double) OversampledNonlinear::factorLog2For (44100.0));
+        check (OversampledNonlinear::factorLog2For (48000.0) == 4, "48 kHz oversampling = 16x (log2=4)", (double) OversampledNonlinear::factorLog2For (48000.0));
+        check (OversampledNonlinear::factorLog2For (96000.0) == 3, "96 kHz oversampling = 8x (log2=3)", (double) OversampledNonlinear::factorLog2For (96000.0));
+        check (OversampledNonlinear::factorLog2For (192000.0) == 2, "192 kHz oversampling = 4x (log2=2)", (double) OversampledNonlinear::factorLog2For (192000.0));
         std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
         p->setPlayConfigDetails (1, 2, 96000.0, 256);
         p->prepareToPlay (96000.0, 256);
@@ -320,7 +321,7 @@ int rev312Test()
     // 5. Aliasing bound & Rectifier THD restored (96 kHz, 3137 Hz sine)
     {
         const double sr = 96000.0;
-        // Realistic guitar 3.1 kHz harmonic level (-24 dBFS) for aliasing floor < -70 dB,
+        // Realistic guitar 3.1 kHz harmonic level (-24 dBFS) for aliasing floor <= -70 dB,
         // plus -12 dBFS hot sine for THD restoration check
         std::vector<float> sine24 ((size_t) (0.5 * sr)), sine12 ((size_t) (0.5 * sr));
         const double fBin = std::round (3137.0 * 16384.0 / sr) * sr / 16384.0; // bin-aligned ~3134.8 Hz
@@ -343,8 +344,8 @@ int rev312Test()
         sineThdAndIhr (renderSignal (sr, sine24, rectOd), sr, fBin, thd5, ihrR24);
         sineThdAndIhr (renderSignal (sr, sine24, f5Od),   sr, fBin, thd5, ihr524);
         check (thdR > -12.5, "Rectifier Red v2 + OD-808 3137 Hz THD restored (> -12.5 dB)", thdR);
-        check (ihrR12 < -55.0, "Rectifier + OD-808 -12 dBFS 3137 Hz IHR_<20k < -55 dB (v3.7.2 was -39)", ihrR12);
-        check (ihrR24 < -55.0 && ihr524 < -55.0, "96 kHz 4x OS aliasing IHR_<20k < -55 dB at -24 dBFS (worst)", std::max (ihrR24, ihr524));
+        check (ihrR12 < -70.0, "Rectifier + OD-808 -12 dBFS 3137 Hz IHR_<20k < -70 dB (v3.7.2 was -39)", ihrR12);
+        check (ihrR24 < -70.0 && ihr524 < -70.0, "96 kHz 8x OS aliasing IHR_<20k <= -70 dB at -24 dBFS (worst)", std::max (ihrR24, ihr524));
     }
 
     // 6. Orange bit-identical (Boost OFF) at matched oversampling rate

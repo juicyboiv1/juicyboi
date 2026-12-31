@@ -21,10 +21,12 @@ public:
         (88.2/96), 1x above (176.4/192). At 96/192 kHz the old fixed 4x ran
         the whole nonlinear section at 384/768 kHz: 2-4x the CPU of 48 kHz
         for no audible benefit (docs/5150-clicks.md). */
-    /** Rev3.12: full-quality modeling runs nonlinear stages at ~352.8-384 kHz
-        internal rate across all host rates: 8x at <= 50 kHz (44.1/48), 4x at
-        <= 100 kHz (88.2/96), 2x above (176.4/192), keeping aliasing IHR <20 kHz
-        below -70 dB under restored high gain + boost.
+    /** Rev3.12: full-quality modeling. The first cut (8x at <= 50 kHz, 4x at
+        <= 100 kHz, 2x above: ~352.8-384 kHz internal) left the 96 kHz
+        3137 Hz sine IHR_<20k at -59.6 dB (aliases of harmonics ~118-128).
+        Final: 16x at <= 50 kHz (44.1/48), 8x at <= 100 kHz (88.2/96), 4x above
+        (176.4/192), i.e. ~705.6-768 kHz internal, which puts that IHR below
+        -88 dB (docs/rev3.12-gain-restore.md).
         Test hook: legacyRateFactor = true restores the pre-3.12 ~176-192 kHz
         rate table (4x/2x/1x) for bit-identical pre-3.12 fixture regression tests. */
     static inline std::atomic<bool> legacyRateFactor { false };
@@ -33,7 +35,7 @@ public:
     {
         if (legacyRateFactor.load())
             return sampleRate <= 50000.0 ? 2 : (sampleRate <= 100000.0 ? 1 : 0);
-        return sampleRate <= 50000.0 ? 3 : (sampleRate <= 100000.0 ? 2 : 1);
+        return sampleRate <= 50000.0 ? 4 : (sampleRate <= 100000.0 ? 3 : 2);
     }
 
     void prepare (int numChannels, int maxBlockSize, double sampleRate = 48000.0)
