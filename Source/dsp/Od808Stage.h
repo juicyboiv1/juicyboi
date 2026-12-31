@@ -82,10 +82,13 @@ public:
         post.beginFrame();
     }
 
-    /** Input coupling + solved clipping stage only (op-amp output, volts). */
+    /** Input coupling + solved clipping stage only (op-amp output, volts).
+        Rev3.12: scales normalised DAW input by inScale (0.35 V/unit) so hot
+        guitar DIs hit the 1N914 diodes at realistic passive-pickup voltage
+        instead of fuzzing into hard diode clipping at Drive 0. */
     inline float processClipper (float x, int ch) noexcept
     {
-        return (float) clipper.process ((double) inputHP.process (x, ch), ch);
+        return (float) clipper.process ((double) inputHP.process (x, ch) * inScale, ch);
     }
 
     inline float process (float x, int ch) noexcept
@@ -96,18 +99,23 @@ public:
     const OpAmpDiodeClipper& getClipper() const noexcept { return clipper; }
     PedalPostStage& getPost() noexcept { return post; }
 
-    /** Fixed output makeup: Rev3.10 calibrates Level 10 (wiper = 1.0) to the
-        real physical Maxon OD808 circuit at Balance 100% (1.0x = no artificial
-        makeup above the solved 1N914 clipper + tone + emitter follower).
-        Previously 4.7643 (+13.56 dB) in Rev3.1..3.9. See docs/rev3.10-rect-real-clip.md. */
-    static constexpr double makeup = 1.0;
+    /** Rev3.12 input voltage scaling & output makeup (docs/rev3.12-gain-restore.md):
+        A real passive humbucker peaks around ~0.35 V into a Maxon OD808, while
+        DAW DIs peak near -1 dBFS (0.89). Scaling clipper input by 0.35 V/unit
+        keeps Drive 0 clean/lightly-clipped on hot DIs (like a real TS808) while
+        makeup = 10.8 restores full Level 10 push into V1A (matching/exceeding
+        Rev3.7.2 V1A saturation without diode fuzz). Tone curve is unchanged. */
+    static constexpr double inputScale = 0.35;
+    static constexpr double makeup = 10.8;
+    static constexpr double rev310Makeup = 1.0;        // Rev3.10..3.11
     static constexpr double legacyRev3Makeup = 4.7643; // +13.56 dB (Rev3.1..3.9)
-    /** Rev3.10 test hook: pre-3.10 fixture tests run with Rev3.1..3.9 OD-808 makeup.
-        Always false in the shipped plugin (uses makeup = 1.0). */
+    /** Test hooks for pre-3.12 fixtures (always false in the shipped plugin). */
     static inline std::atomic<bool> legacyMakeup { false };
+    static inline std::atomic<bool> rev310Calibration { false };
 
 private:
     double fs = 44100.0;
+    double inScale = inputScale;
 
     OnePole inputHP;
     OpAmpDiodeClipper clipper;

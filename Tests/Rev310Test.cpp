@@ -46,10 +46,14 @@ std::vector<float> render (bool useRev39, const std::function<void (juce::AudioP
 {
     const bool prev372 = JuicyboiAudioProcessor::rev372RedVoicing.load();
     const bool prev39  = JuicyboiAudioProcessor::rev39RedVoicing.load();
+    const bool prev310 = JuicyboiAudioProcessor::rev310RedVoicing.load();
     const bool prevOd  = jb::dsp::Od808Stage::legacyMakeup.load();
+    const bool prevOd3 = jb::dsp::Od808Stage::rev310Calibration.load();
     JuicyboiAudioProcessor::rev372RedVoicing = false;
     JuicyboiAudioProcessor::rev39RedVoicing  = useRev39;
+    JuicyboiAudioProcessor::rev310RedVoicing = ! useRev39;
     jb::dsp::Od808Stage::legacyMakeup        = useRev39;
+    jb::dsp::Od808Stage::rev310Calibration   = ! useRev39;
 
     std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
     p->setPlayConfigDetails (1, 2, sr, bs);
@@ -74,7 +78,9 @@ std::vector<float> render (bool useRev39, const std::function<void (juce::AudioP
 
     JuicyboiAudioProcessor::rev372RedVoicing = prev372;
     JuicyboiAudioProcessor::rev39RedVoicing  = prev39;
+    JuicyboiAudioProcessor::rev310RedVoicing = prev310;
     jb::dsp::Od808Stage::legacyMakeup        = prevOd;
+    jb::dsp::Od808Stage::rev310Calibration   = prevOd3;
     return out;
 }
 
@@ -183,6 +189,7 @@ int rev310Test()
     // 4. OD-808 Level 10 calibrated to real physical Maxon OD808 (makeup == 1.0, finite)
     {
         const bool prevOd = jb::dsp::Od808Stage::legacyMakeup.exchange (false);
+        const bool prev310 = jb::dsp::Od808Stage::rev310Calibration.exchange (true);
         jb::dsp::Od808Stage od;
         od.prepare (192000.0);
         od.setParameters (0.0f, 0.5f, jb::taper::boostLevelKnobToGain (10.0f));
@@ -195,8 +202,9 @@ int rev310Test()
             fin = fin && std::isfinite (y);
             pk = std::max (pk, (double) std::abs (y));
         }
+        jb::dsp::Od808Stage::rev310Calibration = prev310;
         jb::dsp::Od808Stage::legacyMakeup = prevOd;
-        check (std::abs (jb::dsp::Od808Stage::makeup - 1.0) < 1e-6 && fin && pk > 0.35 && pk < 0.85,
+        check (std::abs (jb::dsp::Od808Stage::rev310Makeup - 1.0) < 1e-6 && fin && pk > 0.35 && pk < 0.85,
                "OD-808 Drive 0 / Tone 5 / Level 10 physical diode ceiling (V peak)", pk);
     }
 

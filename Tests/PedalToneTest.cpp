@@ -173,6 +173,7 @@ int pedalToneValidation()
     //    SD-1 is untouched and stays within 1 dB of Rev3.
     {
         const bool prevLeg = jb::dsp::Od808Stage::legacyMakeup.exchange (false);
+        const bool prev310 = jb::dsp::Od808Stage::rev310Calibration.exchange (true);
         struct K { bool od; float drive, tone; double rev3Db; double expectedOffsetDb; };
         const K ks[] = {
             { true, 0.2f, 0.5f, -12.556, -13.56 }, { true, 0.5f, 0.5f, -11.801, -13.56 }, { true, 1.0f, 0.5f, -10.988, -13.56 },
@@ -186,6 +187,7 @@ int pedalToneValidation()
             std::printf ("pedal level vs expected: %s Drive %.0f Tone 5: %+.2f dB\n", k.od ? "OD-808" : "SD-1", 10.0 * k.drive, d);
             worst = std::max (worst, std::abs (d));
         }
+        jb::dsp::Od808Stage::rev310Calibration = prev310;
         jb::dsp::Od808Stage::legacyMakeup = prevLeg;
         check ("Boost output within 1 dB of target at Tone 5 (OD-808 Rev3.10 calibrated, SD-1 Rev3)", worst < 1.0);
     }

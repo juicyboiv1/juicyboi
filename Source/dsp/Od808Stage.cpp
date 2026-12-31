@@ -9,7 +9,11 @@ void Od808Stage::prepare (double sampleRate)
     clipper.setComponents (clipperComponents());
     clipper.prepare (fs);
     setParameters (0.5f, 0.5f, 1.0f);
-    post.prepare (fs, toneComponents(), outputComponents(), legacyMakeup.load() ? legacyRev3Makeup : makeup);
+    const bool useLegacy = legacyMakeup.load();
+    const bool use310 = ! useLegacy && rev310Calibration.load();
+    inScale = (useLegacy || use310) ? 1.0 : inputScale;
+    const double mk = useLegacy ? legacyRev3Makeup : (use310 ? rev310Makeup : makeup);
+    post.prepare (fs, toneComponents(), outputComponents(), mk);
     snap();
     reset();
 }

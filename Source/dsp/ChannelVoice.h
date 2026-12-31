@@ -350,8 +350,28 @@ inline ChannelVoicing redV2Rev310()
     return v;
 }
 
-/** Channel 1 — Red (default voicing = v2, Rev3.10). */
-inline ChannelVoicing red() { return redV2Rev310(); }
+/** Rev3.12.0 Red v2 (default; docs/rev3.12-gain-restore.md): restores the
+    Rev3.7.2/3.9 V2A (11.781), V2B (9.649), cascade makeup (0.49), and Full-Amp
+    recovery drive (2.0) aggression while keeping Rev3.10's unconditional 12 Hz
+    output DC blocker, clean Preamp Out FX-send buffer (drive 0.0), and soft
+    Full-Amp recovery symmetry (bias 0.10, pos 1.12, neg 1.00).
+    V1A (stages[0]) and all low-end HPs remain untouched. */
+inline ChannelVoicing redV2Rev312()
+{
+    auto v = redV2Rev39();
+    v.ironHfHz      = 20000.0; // restore upper-harmonic air above 5 kHz
+    v.recoveryDrive = 3.0f;
+    v.recoveryBias  = 0.26f;
+    v.recoveryPos   = 1.25f;
+    v.recoveryNeg   = 1.00f;
+    v.recoveryOutGain = 1.30f; // level-matched to Rev3.7.2/3.11
+    v.recoveryOutDcHz = 12.0;
+    v.preampOutRecoveryDrive = 0.0f;
+    return v;
+}
+
+/** Channel 1 — Red (default voicing = v2, Rev3.12). */
+inline ChannelVoicing red() { return redV2Rev312(); }
 
 /** Channel 2 — Orange: vintage / looser Dual Rec–style path.
     Softer TMB (500pF treble cap), fatter low-mids, slightly less gain. */

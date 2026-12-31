@@ -123,20 +123,26 @@ std::vector<float> makeRiff (double fs, double sec)
 
 struct HookGuard
 {
-    bool prev310, prev372, prev39, prevRed, prevOd;
+    bool prev310, prev311, prev372, prev39, prev310R, prevRed, prevOd, prevOd3;
     HookGuard()
-        : prev310 (JuicyboiAudioProcessor::rev3105150Voicing.exchange (false)),
-          prev372 (JuicyboiAudioProcessor::rev372RedVoicing.exchange (false)),
-          prev39  (JuicyboiAudioProcessor::rev39RedVoicing.exchange (false)),
-          prevRed (JuicyboiAudioProcessor::legacyRedVoice.exchange (false)),
-          prevOd  (Od808Stage::legacyMakeup.exchange (false)) {}
+        : prev310  (JuicyboiAudioProcessor::rev3105150Voicing.exchange (false)),
+          prev311  (JuicyboiAudioProcessor::rev3115150Voicing.exchange (true)),
+          prev372  (JuicyboiAudioProcessor::rev372RedVoicing.exchange (false)),
+          prev39   (JuicyboiAudioProcessor::rev39RedVoicing.exchange (false)),
+          prev310R (JuicyboiAudioProcessor::rev310RedVoicing.exchange (true)),
+          prevRed  (JuicyboiAudioProcessor::legacyRedVoice.exchange (false)),
+          prevOd   (Od808Stage::legacyMakeup.exchange (false)),
+          prevOd3  (Od808Stage::rev310Calibration.exchange (true)) {}
     ~HookGuard()
     {
         JuicyboiAudioProcessor::rev3105150Voicing = prev310;
+        JuicyboiAudioProcessor::rev3115150Voicing = prev311;
         JuicyboiAudioProcessor::rev372RedVoicing  = prev372;
         JuicyboiAudioProcessor::rev39RedVoicing   = prev39;
+        JuicyboiAudioProcessor::rev310RedVoicing  = prev310R;
         JuicyboiAudioProcessor::legacyRedVoice    = prevRed;
         Od808Stage::legacyMakeup                  = prevOd;
+        Od808Stage::rev310Calibration             = prevOd3;
     }
 };
 } // namespace

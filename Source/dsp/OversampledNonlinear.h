@@ -9,6 +9,7 @@
 // polyphase for a low-latency live mode.
 
 #include <juce_dsp/juce_dsp.h>
+#include <atomic>
 
 namespace jb::dsp
 {
@@ -20,9 +21,19 @@ public:
         (88.2/96), 1x above (176.4/192). At 96/192 kHz the old fixed 4x ran
         the whole nonlinear section at 384/768 kHz: 2-4x the CPU of 48 kHz
         for no audible benefit (docs/5150-clicks.md). */
+    /** Rev3.12: full-quality modeling runs nonlinear stages at ~352.8-384 kHz
+        internal rate across all host rates: 8x at <= 50 kHz (44.1/48), 4x at
+        <= 100 kHz (88.2/96), 2x above (176.4/192), keeping aliasing IHR <20 kHz
+        below -70 dB under restored high gain + boost.
+        Test hook: legacyRateFactor = true restores the pre-3.12 ~176-192 kHz
+        rate table (4x/2x/1x) for bit-identical pre-3.12 fixture regression tests. */
+    static inline std::atomic<bool> legacyRateFactor { false };
+
     static size_t factorLog2For (double sampleRate) noexcept
     {
-        return sampleRate <= 50000.0 ? 2 : (sampleRate <= 100000.0 ? 1 : 0);
+        if (legacyRateFactor.load())
+            return sampleRate <= 50000.0 ? 2 : (sampleRate <= 100000.0 ? 1 : 0);
+        return sampleRate <= 50000.0 ? 3 : (sampleRate <= 100000.0 ? 2 : 1);
     }
 
     void prepare (int numChannels, int maxBlockSize, double sampleRate = 48000.0)

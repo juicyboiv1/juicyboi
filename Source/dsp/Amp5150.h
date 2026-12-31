@@ -453,11 +453,11 @@ struct Voicing5150
     std::array<Stage5150, 6> stages {{
         //  hp     lp(real)  lp2      drive  bias   pos    neg    atten
         {  25.0, 13000.0,    0.0,     4.8f, 0.04f, 1.10f, 0.92f, 0.22f }, // V1A: R22 68K + ~136 pF Miller (in InputNetwork5150)
-        {  45.0,  2300.0,    0.0,     9.5f, 0.05f, 1.15f, 0.90f, 0.37f }, // V1B: ~720K (R82 470K + pot) x ~100 pF Miller
+        {  45.0,  3500.0,    0.0,     9.5f, 0.05f, 1.15f, 0.90f, 0.37f }, // V1B: R82 470K x ~97 pF Miller (C19 1nF bypasses pot at HF)
         {  55.0, 30000.0,    0.0,     3.5f,-0.10f, 0.90f, 1.35f, 0.37f }, // V2A cold (R1 100K, R15 39K unbypassed): ~340K x ~12 pF
         {  70.0,  2100.0, 4400.0,     7.0f, 0.07f, 1.20f, 0.90f, 0.42f }, // V2B: C46 1nF on ~75K, then R7 220K x ~120 pF
         {  65.0, 22700.0,    0.0,     4.4f,-0.15f, 1.10f, 0.95f, 0.60f }, // V5B: R32/R101 ~91K x ~77 pF
-        {  25.0,  2200.0,    0.0,     4.5f, 0.25f, 1.05f, 0.95f, 1.00f }  // V5A: R87/R88/R91 ~1.5M x ~47 pF
+        {  25.0,  4800.0,    0.0,     4.5f, 0.25f, 1.05f, 0.95f, 1.00f }  // V5A: R87/R88/R91 ~1.5M x ~22 pF effective Miller under clipping
     }};
     // Rev3: the six tubes are solved 12AX7 stages with these parts (TriodeParts.h);
     // drive/bias/pos/neg above set each stage's drive level (TriodeCalibration.h).
@@ -468,12 +468,14 @@ struct Voicing5150
     std::array<float, 6> triodeDrive       { 2.82f, 3.987f, 2.583f, 3.686f, 2.577f, 1.092f };   // Lead
     std::array<float, 6> rhythmTriodeDrive { 2.366f, 0.42f, 2.816f, 0.598f, 3.076f, 0.842f }; // Rhythm
     float triodeLevelLead = 1.612f, triodeLevelRhythm = 1.298f;
-    // Rev3.6 (docs/rev3.6-back-to-rev2.md): false = the Rev2.4 static curves (shipped
-    // tone); true = the Rev3-Rev3.5.1 solved stages (tests/tools A/B reference only).
-    bool solvedTriodes = false;
+    // Rev3.12 (docs/rev3.12-gain-restore.md): full Newton-Raphson solved 12AX7
+    // triode stages across all 6 stages using Peavey EVH 5150 schematic parts
+    // (TriodeParts.h), removing the static tanh ceiling so Input Cal and Pre Gain
+    // dynamically increase saturation with real grid-current bias shift.
+    bool solvedTriodes = true;
     double outLpHz = 12000.0;    // power-section / OT bandwidth stand-in (not a preamp part)
     float  outGain = 0.70f;      // Rev3.11: level-matched to Rev3.10
-    float  preGainTrim = 3.3f;   // Rev3.11: level into V1B after the Pre Gain network
+    float  preGainTrim = 4.0f;   // Rev3.12: level into V1B after the Pre Gain network
     // Cathode-bypass give-back (Triode.h ShelfEq, 1 = full loss restored, 0 = bare
     // schematic). Rev3: 0.8 on every bypassed stage. Rev3.4 (docs/tone-tight.md):
     // V1A (R12 1.8K, C3 1uF: shelf from ~88 Hz) goes to 0.2, close to the real
@@ -498,9 +500,10 @@ struct Voicing5150
     // Rev3.6: back to the Rev2.4 -0.40. The -0.20 retune was made for the solved
     // triode cascade; with the Rev2.4 curves restored, -0.40 is the voicing Cory
     // approved (its asymmetry is part of the Rev2.4 grind).
-    float powerDrive = 2.0f, powerBias = -0.40f, powerPositive = 1.30f, powerNegative = 1.00f;
-    float powerOut = 0.33f;      // fixed level after the stage
+    float powerDrive = 2.8f, powerBias = -0.24f, powerPositive = 1.30f, powerNegative = 1.00f;
+    float powerOut = 0.44f;      // fixed level after the stage (Rev3.12 level-matched to Rev3.11)
     double powerHpHz = 12.0;
+    double powerOutDcHz = 12.0;  // Rev3.12: output DC blocker after Power5150 (0 = off for pre-3.12 fixtures)
 
     // 4x12 load (SpeakerLoad) with closed-loop output impedance from the NFB loop
     double spkRe = 6.4, spkRes = 35.0, spkF0 = 100.0, spkQ = 3.0;
@@ -533,11 +536,32 @@ inline Voicing5150 voicing5150Rev310() noexcept
     Voicing5150 v;
     v.useInputNetwork = false;
     v.v2aOutHpHz = 0.0;
+    v.solvedTriodes = false;
+    v.powerDrive = 2.0f;
+    v.powerBias = -0.40f;
+    v.powerOut = 0.33f;
+    v.powerOutDcHz = 0.0;
     v.stages[0] = { 25.0, 13000.0, 0.0, 1.4f, 0.04f, 1.10f, 0.92f, 0.72f };
     v.stages[1] = { 45.0,  2300.0, 0.0, 7.0f, 0.05f, 1.15f, 0.90f, 0.48f };
     v.stages[2] = { 55.0, 30000.0, 0.0, 4.2f, 0.32f, 3.20f, 0.72f, 0.68f };
+    v.stages[5].lp = 2200.0;
     v.preGainTrim = 3.0f;
     v.outGain = 0.72f;
+    return v;
+}
+
+/** Rev3.11 5150 voicing (test hook for Rev311Test regression checks). */
+inline Voicing5150 voicing5150Rev311() noexcept
+{
+    Voicing5150 v;
+    v.solvedTriodes = false;
+    v.stages[1].lp = 2300.0;
+    v.stages[5].lp = 2200.0;
+    v.preGainTrim = 3.3f;
+    v.powerDrive = 2.0f;
+    v.powerBias = -0.40f;
+    v.powerOut = 0.33f;
+    v.powerOutDcHz = 0.0;
     return v;
 }
 
@@ -664,7 +688,7 @@ public:
         voicing = v;
         RecoveryStage::Settings s;
         s.drive = v.powerDrive; s.bias = v.powerBias; s.positive = v.powerPositive; s.negative = v.powerNegative;
-        s.mirror = false; s.outGain = 1.0f; s.hpHz = v.powerHpHz;
+        s.mirror = false; s.outGain = 1.0f; s.hpHz = v.powerHpHz; s.outDcHz = v.powerOutDcHz;
         stage.prepare (fs, s);
     }
     inline float process (float x, int ch) noexcept { return stage.process (x * voicing.postScale, ch) * voicing.powerOut; }

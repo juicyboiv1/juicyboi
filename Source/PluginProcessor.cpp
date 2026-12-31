@@ -125,7 +125,9 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     if (rev36RedVoicing.load()) voicingA = dsp::voicings::redV2Rev36(); // Rev3.7 test hook
     else if (rev372RedVoicing.load()) voicingA = dsp::voicings::redV2Rev372(); // Rev3.9 test hook
     else if (rev39RedVoicing.load()) voicingA = dsp::voicings::redV2Rev39(); // Rev3.10 test hook
-    const auto v5 = rev3105150Voicing.load() ? dsp::voicing5150Rev310() : voicing5150;
+    else if (rev310RedVoicing.load()) voicingA = dsp::voicings::redV2Rev310(); // Rev3.12 test hook
+    const auto v5 = rev3105150Voicing.load() ? dsp::voicing5150Rev310()
+                  : (rev3115150Voicing.load() ? dsp::voicing5150Rev311() : voicing5150);
     lead5.configure (v5, false);
     rhythm5.configure (v5, true);
     const bool hi5 = p5Input->load() > 0.5f;
@@ -138,8 +140,8 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     rhythm5.prepare (osRate);
     leadTone.setKnobs (p5Low->load(), p5Mid->load(), p5High->load());
     leadTone.prepare (osRate); // Rev2.2: TMB + recovery run inside the 4x region
-    power5.prepare (osRate, voicing5150);
-    speaker5.prepare (sampleRate, voicing5150);
+    power5.prepare (osRate, v5);
+    speaker5.prepare (sampleRate, v5);
     leadPresence.setPosition (pLeadPresence->load());
     leadPresence.prepare (sampleRate);
     leadResonance.setPosition (pLeadResonance->load());

@@ -158,8 +158,12 @@ public:
     static inline std::atomic<bool> rev372RedVoicing { false };
     /** Rev3.10 test hook: the Rev3.9 Red v2 voicing (A/B regression). */
     static inline std::atomic<bool> rev39RedVoicing { false };
+    /** Rev3.12 test hook: the Rev3.10 Red v2 voicing (Rev310Test checks). */
+    static inline std::atomic<bool> rev310RedVoicing { false };
     /** Rev3.11 test hook: the Rev3.10 5150-inspired voicing (pre-3.11 fixtures). */
     static inline std::atomic<bool> rev3105150Voicing { false };
+    /** Rev3.12 test hook: the Rev3.11 5150-inspired voicing (Rev311Test checks). */
+    static inline std::atomic<bool> rev3115150Voicing { false };
     /** Rev3.5 voicing of the Rectifier power section (tests/tools may change it before prepareToPlay). */
     jb::dsp::RectPowerVoicing rectPowerVoicing {};
     /** Rev3.5 test hook: the Rectifier power section (supply nodes, output impedance). */
