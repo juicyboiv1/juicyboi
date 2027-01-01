@@ -131,6 +131,7 @@ public:
     }
 
     void reset() noexcept { ic1.fill (0.0); ic2.fill (0.0); }
+    void copyChannelState (int from, int to) noexcept { ic1[(size_t) to] = ic1[(size_t) from]; ic2[(size_t) to] = ic2[(size_t) from]; }
 
     inline double process (double x, int ch) noexcept
     {
@@ -192,6 +193,7 @@ public:
     }
 
     void reset() noexcept { tone.reset(); level.reset(); outHP.reset(); }
+    void copyChannelState (int from, int to) noexcept { tone.copyChannelState (from, to); level.copyChannelState (from, to); outHP.copyChannelState (from, to); }
 
     /** tone01 knob 0..1; levelGain = juicyboi Level knob as linear gain (-24..+12 dB). */
     void setTargets (float tone01, float levelGain) noexcept

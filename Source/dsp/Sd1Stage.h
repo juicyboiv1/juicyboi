@@ -68,6 +68,7 @@ public:
 
     void prepare (double sampleRate);
     void reset();
+    void copyChannelState (int from, int to) noexcept { inputHP.copyChannelState (from, to); clipper.copyChannelState (from, to); post.copyChannelState (from, to); }
 
     void setParameters (float drive01, float tone01, float levelGain);
     void snap();

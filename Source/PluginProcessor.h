@@ -253,6 +253,7 @@ private:
     jb::dsp::PreampCascade riffA, riffAv1, riffB; // Red v2, Red v1, Orange
     // Rev3: which solved cascades ran last frame (gating; see processBlock)
     bool riffARunning = false, riffAv1Running = false, riffBRunning = false, lead5Running = false, rhythm5Running = false;
+    bool leadStereoLinked = true; // Rev3.12.1: ch1 5150 memory matches ch0
     jb::dsp::ToneStack tone;
     jb::dsp::RecoveryStage rectRecovery; // post-TMB recovery gain (Rev2.2)
     jb::dsp::SpeakerLoad rectSpeaker; // Red v2 power-amp / 4x12 low end (Rev2.3), POWER off

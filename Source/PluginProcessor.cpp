@@ -276,6 +276,7 @@ void JuicyboiAudioProcessor::releaseResources()
 {
     oversampler.reset();
     leadOversampler.reset();
+    leadStereoLinked = true;
 }
 
 bool JuicyboiAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -577,8 +578,27 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
     }
     rectPathRunning = rectAudible;
     amp5PathRunning = amp5Audible;
+    // Rev3.12.1: a stereo host input whose two channels carry the same guitar
+    // (duplicated mono DI) does not need the 5150 cascade twice. Only collapse
+    // while channel 1's 5150 memory is known to match channel 0, so a later
+    // true-stereo block continues from the correct state. Rectifier / Orange
+    // still run every channel.
+    bool dupLead = false;
+    if (numProc == 2 && amp5Audible)
+    {
+        const auto* a = leadBuffer.getReadPointer (0);
+        const auto* b = leadBuffer.getReadPointer (1);
+        bool same = true;
+        for (int i = 0; i < len; ++i)
+            if (a[i] != b[i]) { same = false; break; }
+        if (! same)
+            leadStereoLinked = false;
+        else if (leadStereoLinked)
+            dupLead = true;
+    }
+
     oversampler.processParallel (block, leadBlock, leadOversampler, rectAudible, amp5Audible,
-        [this, numProc, rectAudible, amp5Audible, warm] (juce::dsp::AudioBlock<float>& up, juce::dsp::AudioBlock<float>& leadUp)
+        [this, numProc, rectAudible, amp5Audible, warm, dupLead] (juce::dsp::AudioBlock<float>& up, juce::dsp::AudioBlock<float>& leadUp)
     {
         const auto n = (int) juce::jmax (up.getNumSamples(), leadUp.getNumSamples());
         for (int i = 0; i < n; ++i)
@@ -725,7 +745,13 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 }
                 d[i] = out;
               }
-              if (amp5Audible)
+              if (amp5Audible && dupLead && ch == 1)
+              {
+                // Duplicate of channel 0: reuse that cascade result.
+                auto* l = leadUp.getChannelPointer (1);
+                l[i] = leadUp.getChannelPointer (0)[i];
+              }
+              else if (amp5Audible)
               {
 
                 // 5150: both channels run (warm); the relay is a short crossfade
@@ -764,6 +790,16 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             leadEqRunning = amp5Audible;
         }
     });
+
+    if (dupLead)
+    {
+        od5.copyChannelState (0, 1);
+        sd15.copyChannelState (0, 1);
+        lead5.copyChannelState (0, 1);
+        rhythm5.copyChannelState (0, 1);
+        leadTone.copyChannelState (0, 1);
+        power5.copyChannelState (0, 1);
+    }
 
     // 3) Tone stacks, recovery and the GEQ-7 run inside the oversampled region (step 2).
 

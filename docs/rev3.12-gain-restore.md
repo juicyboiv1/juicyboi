@@ -57,3 +57,23 @@ After `v3.10.0` / `v3.11.0`, Cory reported both amps felt *"fuzzy, low gain, and
 | **5150 `v3.12.0`** | **OD-808** | **−13.21** | **4.53** | **1.35** | **+0.43** | **−0.01** | **−0.49** | **−26.01** | **−5.33** | **−14.66** | **−7.40** | **−9.00** | **−57.87** |
 
 Plot: `/workspace/reference-notes/regression-v311/compare_v312.png`.
+
+## v3.12.1 — 5150-Inspired Solved-Triode Real-Time Performance Fix (`Source/dsp/Triode.h`)
+
+- **Symptom:** On real-time 96 kHz Standalone playback (Intel Mac Mini), the 5150-inspired amp produced continuous crackling/static as soon as guitar volume was turned up (quiet with volume down), while Rectifier played normally.
+- **Root cause:** With v3.12.0's 8× oversampling at 96 kHz (768 kHz internal rate) and `solvedTriodes = true`, the six Koren/Cohen-Helie Newton-Raphson stages ran near the real-time limit on silence and jumped above real time as soon as pickup noise or guitar signal arrived (~1.9 Newton iterations/sample × 6 stages × 768 kHz), overflowing the audio thread deadline. This is a CPU overload, not NaN/Inf or a solver blow-up. Rectifier uses static curves and stayed real-time.
+- **Fix (full quality preserved: solved triodes and 16× @ 44.1/48 kHz, 8× @ 96 kHz stay):**
+  - Added read-only lookup tables (`triode::Ax7Tables`, built once off the audio thread) for the default 12AX7 Koren softplus/sigmoid, `e1^0.4`, and Cohen-Helie grid current. Table vs direct evaluation: **−169.7 dB** RMS.
+  - The fast path is opt-in (`TriodeStage::setFastSolver`) and enabled only by the 5150-inspired cascade. It uses a quadratic predictor with a linear fallback and a `(1e-4 V, 1e-2 V)` step tolerance, cutting average Newton iterations from ~1.9 to 1.00.
+  - `prepare()` and `cathodeShelf()` still use the original `solveOperatingPoint()`, and every other `TriodeStage` keeps the reference solver, so Rectifier and Orange stay bit-identical to v3.12.0.
+  - Duplicated stereo input: when a host sends the same guitar on both channels and channel 1's 5150 memory is known to match channel 0, the 5150 boost, cascades, tone stack and power stage run on channel 0 only and the result and state are copied to channel 1. True stereo (channels differ) still runs both channels. Standalone already folds its inputs to mono. Rectifier / Orange processing is unchanged.
+- **Accuracy vs the v3.12.0 reference solver (real DI, 4 s, 512-sample blocks):**
+  - 5150 Lead + OD: RMS difference **−117.9 dB** at 96 kHz and **−117.6 dB** at 48 kHz (max diff ~6.7e-6).
+  - 5150 Rhythm + OD: RMS difference **−111.1 dB** at 96 kHz and **−111.0 dB** at 48 kHz.
+  - Rectifier + OD and Orange: **max diff 0** (bit-identical).
+  - Duplicated-stereo 5150 output matches the mono render exactly, and a right channel that later diverges matches an independent mono render of that channel exactly (max diff 0) at 48 kHz and 96 kHz.
+- **Measured CPU, processBlock only, real DI, 512-sample blocks, Linux Xeon:**
+  - 96 kHz: 5150 Lead + OD mono **48.9% RT**; duplicated stereo **49.9% RT** (was ~91% before the duplicate-channel collapse). Rectifier + OD mono **33.8% RT**.
+  - 48 kHz: 5150 Lead + OD mono **47.7% RT**; duplicated stereo **48.6% RT**. Rectifier + OD mono **33.1% RT**.
+  - Offline render wall time, which includes file I/O, 5150 Lead + OD: 96 kHz **132.7% → 63.9%**, 48 kHz **129.5% → 58.3%**. v3.12.0 was above real time; that is the overload that produced the static.
+- **Regression:** `Tests/Rev312Test.cpp` times whole-plugin `processBlock` for Rectifier + OD and 5150 Lead + OD at 48 kHz and 96 kHz, including duplicated stereo, and fails over the budget (Rectifier 60% RT, 5150 65% RT, duplicated stereo within 1.35× mono + 5 points).

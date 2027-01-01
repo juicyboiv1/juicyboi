@@ -155,6 +155,7 @@ class PassiveToneStack
 public:
     void prepare (double sampleRate) noexcept;
     void reset() noexcept;
+    void copyChannelState (int from, int to) noexcept { hist[(size_t) to] = hist[(size_t) from]; }
 
     /** Target component set (+ makeup). Snaps on the first call after prepare. */
     void setComponents (const TmbComponents& c) noexcept;

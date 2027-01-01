@@ -13,6 +13,7 @@
 #include <vector>
 #include <algorithm>
 #include <functional>
+#include <chrono>
 
 extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
@@ -381,6 +382,164 @@ int rev312Test()
         const bool ok = jp2.apvts.getRawParameterValue ("m5150_input")->load() < 0.5f
                      && std::abs (jp2.apvts.getRawParameterValue ("od_level")->load() - 10.0f) < 0.01f;
         check (ok, "State save/load round-trip preserves settings", ok ? 1.0 : 0.0);
+    }
+
+    // 8. Rev3.12.1: 5150-inspired 768 kHz real-time headroom, Newton convergence & stereo hot-input stability
+    {
+        // (a) Fast table evaluator matches direct Koren/Cohen-Helie law (< -105 dB RMS)
+        {
+            const auto& tbl = triode::ax7Tables();
+            const auto& t = triode::ax7();
+            double e2 = 0.0, s2 = 0.0;
+            for (int iv = -20; iv <= 40; ++iv)
+            {
+                const double vgk = (double) iv * 0.25;
+                double d1, d2, df1, df2;
+                const double igRef = triode::gridCurrent (t, vgk, d1);
+                const double igFst = tbl.gridCurrentFast (t, vgk, df1);
+                e2 += (igFst - igRef) * (igFst - igRef);
+                s2 += igRef * igRef;
+                for (double vpk : { 20.0, 120.0, 260.0 })
+                {
+                    const double ipRef = triode::plateCurrent (t, vgk, vpk, d1, d2);
+                    const double ipFst = tbl.plateCurrentFast (t, 1.0 / t.kp, 1.0 / t.mu, 2.0 / t.kg1, vgk, vpk, df1, df2);
+                    e2 += (ipFst - ipRef) * (ipFst - ipRef);
+                    s2 += ipRef * ipRef;
+                }
+            }
+            const double errDb = 10.0 * std::log10 ((e2 + 1e-30) / (s2 + 1e-30));
+            check (errDb < -105.0, "5150-inspired fast Ax7Tables vs direct Koren/Cohen-Helie (< -105 dB)", errDb);
+        }
+
+        // (b) 768 kHz Cascade5150 driven real-time budget (< 70% RT; v3.12.0 was ~104% RT)
+        //     and quadratic-predictor Newton convergence (< 1.25 it/sample; v3.12.0 was ~1.9)
+        {
+            const double osFs = 768000.0;
+            const int N = 192000; // 0.25 s at 768 kHz
+            std::vector<float> drv ((size_t) N);
+            for (int i = 0; i < N; ++i)
+                drv[(size_t) i] = (float) riffSample (i, osFs);
+
+            Voicing5150 v5;
+            Cascade5150 c5;
+            c5.configure (v5, false);
+            c5.setPreGain (7.0f);
+            c5.setHighInput (true);
+            c5.prepare (osFs);
+            c5.snap();
+            volatile float sink = 0.0f;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < N; ++i) { c5.beginFrame(); sink += c5.process (drv[(size_t) i], 0); }
+            const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+            const double rtPct = (ms / 250.0) * 100.0;
+            check (rtPct < 70.0, "5150-inspired Cascade5150 @ 768 kHz driven < 70% RT (%)", rtPct);
+
+            TriodeStage st;
+            st.prepare (osFs, v5.tubes[1]);
+            st.setFastSolver (true);
+            long long itSum = 0;
+            for (int i = 0; i < N; ++i) { (void) st.process (20.0 * (double) drv[(size_t) i], 0); itSum += st.lastIterations(); }
+            const double avgIt = (double) itSum / (double) N;
+            check (avgIt < 1.25, "5150-inspired TriodeStage @ 768 kHz avg Newton iterations < 1.25", avgIt);
+        }
+
+        // (c) Stereo (2-in/2-out) 5150 Lead + OD-808 at 96 kHz with +12 dB Input Cal stays finite & DC-clean
+        {
+            const double sr = 96000.0;
+            const int bs = 512;
+            std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
+            p->setPlayConfigDetails (2, 2, sr, bs);
+            setP (*p, "preamp_model", 1); setP (*p, "m5150_channel", 1); setP (*p, "m5150_input", 1);
+            setP (*p, "m5150_lead_pre", 8.0f); setP (*p, "input_trim", 10.0f);
+            setP (*p, "m5150_od_enable", 1); setP (*p, "m5150_od_level", 10.0f);
+            setP (*p, "m5150_cab_enable", 0);
+            p->prepareToPlay (sr, bs);
+            p->reset();
+            juce::AudioBuffer<float> buf (2, bs);
+            juce::MidiBuffer midi;
+            const int total = (int) (0.5 * sr);
+            std::vector<float> outL, outR;
+            outL.reserve ((size_t) total); outR.reserve ((size_t) total);
+            for (int t = 0; t < total; t += bs)
+            {
+                const int len = std::min (bs, total - t);
+                buf.setSize (2, len, false, true, true);
+                for (int i = 0; i < len; ++i)
+                {
+                    const float x = (float) riffSample (t + i, sr);
+                    buf.setSample (0, i, x);
+                    buf.setSample (1, i, x);
+                }
+                p->processBlock (buf, midi);
+                for (int i = 0; i < len; ++i) { outL.push_back (buf.getSample (0, i)); outR.push_back (buf.getSample (1, i)); }
+            }
+            const auto mL = analyze (outL, sr), mR = analyze (outR, sr);
+            check (mL.finite && mR.finite && std::abs (mL.dcPct) < 1.0 && std::abs (mR.dcPct) < 1.0,
+                   "5150-inspired stereo +12 dB Input Cal + OD-808 finite & DC < 1% (%)", std::max (std::abs (mL.dcPct), std::abs (mR.dcPct)));
+        }
+    }
+
+
+    // 9. Rev3.12.1: whole-plugin wall-clock real-time budget, both amps, 48 kHz and 96 kHz.
+    //    Times processBlock only (render time vs audio duration). A duplicated stereo
+    //    input must stay close to the mono cost: the 5150 cascade runs once.
+    {
+        auto measure = [&] (double sr, int inCh, bool dup, const char* params) -> double
+        {
+            const int bs = 512;
+            const int total = (int) sr; // 1 s
+            std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
+            p->setPlayConfigDetails (inCh, 2, sr, bs);
+            for (auto& kv : juce::StringArray::fromTokens (juce::String (params), ",", ""))
+            {
+                if (kv.isEmpty()) continue;
+                setP (*p, kv.upToFirstOccurrenceOf ("=", false, false).trim().toRawUTF8(),
+                      kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+            }
+            p->prepareToPlay (sr, bs);
+            p->reset();
+            juce::AudioBuffer<float> buf (std::max (2, inCh), bs);
+            juce::MidiBuffer midi;
+            double best = 1.0e9;
+            for (int rep = 0; rep < 2; ++rep)
+            {
+                double secs = 0.0;
+                for (int t = 0; t < total; t += bs)
+                {
+                    const int len = std::min (bs, total - t);
+                    buf.setSize (std::max (2, inCh), len, false, false, true);
+                    buf.clear();
+                    for (int i = 0; i < len; ++i)
+                    {
+                        const float x = (float) riffSample (t + i, sr);
+                        for (int c = 0; c < inCh; ++c)
+                            buf.setSample (c, i, (dup || c == 0) ? x : 0.7f * x);
+                    }
+                    const auto t0 = std::chrono::steady_clock::now();
+                    p->processBlock (buf, midi);
+                    secs += std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+                }
+                best = std::min (best, secs / (total / sr) * 100.0);
+            }
+            return best;
+        };
+
+        for (double sr : { 48000.0, 96000.0 })
+        {
+            const double rect = measure (sr, 1, true, "od_enable=1");
+            const double lead = measure (sr, 1, true, "preamp_model=1,m5150_channel=1,m5150_od_enable=1");
+            const double leadDup = measure (sr, 2, true, "preamp_model=1,m5150_channel=1,m5150_od_enable=1");
+            const double leadSt = measure (sr, 2, false, "preamp_model=1,m5150_channel=1,m5150_od_enable=1");
+            std::printf ("  RT %.0f Hz  Rect+OD mono %.2f%%  5150 Lead+OD mono %.2f%%  dup-stereo %.2f%%  true-stereo %.2f%%\n",
+                         sr, rect, lead, leadDup, leadSt);
+            // Budgets leave room for a loaded machine, but fail the v3.12.0 overload
+            // (whole-plugin 5150 was well above real time) and a duplicated-stereo double run.
+            check (rect < 60.0, "Rectifier + OD whole plugin < 60% RT", rect);
+            check (lead < 65.0, "5150-inspired Lead + OD mono whole plugin < 65% RT", lead);
+            check (leadDup < 65.0, "5150-inspired Lead + OD duplicated-stereo < 65% RT", leadDup);
+            check (leadDup < lead * 1.35 + 5.0, "duplicated stereo 5150 stays near mono cost", leadDup - lead);
+            (void) leadSt;
+        }
     }
 
     return gFail;

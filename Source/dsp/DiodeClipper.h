@@ -86,6 +86,12 @@ public:
     {
         jLeg.fill (0.0); jFb.fill (0.0); vPrev.fill (0.0); voPrev.fill (0.0); voPrev2.fill (0.0); idPrev.fill (0.0); gdPrev.fill (0.0);
     }
+    void copyChannelState (int from, int to) noexcept
+    {
+        const auto a = (size_t) from, b = (size_t) to;
+        jLeg[b] = jLeg[a]; jFb[b] = jFb[a]; vPrev[b] = vPrev[a]; voPrev[b] = voPrev[a];
+        voPrev2[b] = voPrev2[a]; idPrev[b] = idPrev[a]; gdPrev[b] = gdPrev[a];
+    }
 
     void setDrive (double drive01) noexcept
     {

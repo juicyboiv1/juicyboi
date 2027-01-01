@@ -183,12 +183,177 @@ inline OperatingPoint solveOperatingPoint (const StageParts& p, const Tube& t = 
     op.vp = w + op.vk;
     return op;
 }
+/** Precomputed L1-cache lookup tables for the default 12AX7 Koren plate law
+    and Cohen/Helie grid law (Rev3.12.1). Eliminates 4 fastExp + 4 fastLog calls
+    per Newton iteration with < -115 dB RMS error vs the direct evaluator.
+    Initialised once on prepare() (off the audio thread); read-only at runtime. */
+struct Ax7Tables
+{
+    static constexpr int kSpN = 512;
+    static constexpr double kSpMin = -28.0, kSpMax = 30.0;
+    static constexpr double kSpStep = (kSpMax - kSpMin) / (double) kSpN;
+    static constexpr double kSpInv = (double) kSpN / (kSpMax - kSpMin);
+    struct SpEntry { double L, sig; };
+    std::array<SpEntry, (size_t) kSpN + 2> sp {};
+
+    static constexpr int kExpMin = -48, kExpMax = 24;
+    std::array<double, (size_t) (kExpMax - kExpMin + 1)> pow2_04 {};
+    struct MantEntry { double y, dy, d2y; };
+    std::array<MantEntry, 128> mant_04 {};
+
+    static constexpr int kIgN1 = 256;
+    static constexpr double kIgMin1 = -0.87, kIgMax1 = 4.0;
+    static constexpr double kIgStep1 = (kIgMax1 - kIgMin1) / (double) kIgN1;
+    static constexpr double kIgInv1 = (double) kIgN1 / (kIgMax1 - kIgMin1);
+    static constexpr int kIgN2 = 128;
+    static constexpr double kIgMin2 = 4.0, kIgMax2 = 60.0;
+    static constexpr double kIgStep2 = (kIgMax2 - kIgMin2) / (double) kIgN2;
+    static constexpr double kIgInv2 = (double) kIgN2 / (kIgMax2 - kIgMin2);
+    struct IgEntry { double ig, dig; };
+    std::array<IgEntry, (size_t) kIgN1 + 2> ig1 {};
+    std::array<IgEntry, (size_t) kIgN2 + 2> ig2 {};
+
+    Ax7Tables() noexcept
+    {
+        for (int i = 0; i <= kSpN + 1; ++i)
+        {
+            const double z = kSpMin + (double) i * kSpStep;
+            const double e = std::exp (z);
+            sp[(size_t) i] = { std::log1p (e), e / (1.0 + e) };
+        }
+        for (int e = kExpMin; e <= kExpMax; ++e)
+            pow2_04[(size_t) (e - kExpMin)] = std::pow (2.0, 0.4 * (double) e);
+        for (int i = 0; i < 128; ++i)
+        {
+            const double m0 = 1.0 + (double) i / 128.0;
+            const double dm = 1.0 / 128.0;
+            const double y0 = std::pow (m0, 0.4);
+            const double y1 = std::pow (m0 + dm, 0.4);
+            const double dy0 = 0.4 * std::pow (m0, -0.6) * dm;
+            mant_04[(size_t) i] = { y0, dy0, y1 - y0 - dy0 };
+        }
+        const auto& t = ax7();
+        auto evalIg = [&] (double v) -> IgEntry
+        {
+            double d = 0.0;
+            const double g = gridCurrent (t, v, d);
+            return { g, d };
+        };
+        for (int i = 0; i <= kIgN1 + 1; ++i)
+            ig1[(size_t) i] = evalIg (kIgMin1 + (double) i * kIgStep1);
+        for (int i = 0; i <= kIgN2 + 1; ++i)
+            ig2[(size_t) i] = evalIg (kIgMin2 + (double) i * kIgStep2);
+    }
+
+    inline double pow04 (double x) const noexcept
+    {
+        std::uint64_t bits = 0;
+        std::memcpy (&bits, &x, sizeof bits);
+        const int e = (int) ((bits >> 52) & 0x7ffU) - 1023;
+        if (e < kExpMin || e > kExpMax)
+            return fastExp (0.4 * fastLog (x));
+        const int idx = (int) ((bits >> 45) & 127U);
+        const int fracBits = (int) ((bits >> 21) & 0xffffffU);
+        const double f = (double) fracBits * (1.0 / 16777216.0);
+        const auto& m = mant_04[(size_t) idx];
+        return pow2_04[(size_t) (e - kExpMin)] * (m.y + f * (m.dy + f * m.d2y));
+    }
+
+    inline double plateCurrentFast (const Tube& t, double invKp, double invMu, double twoOverKg1,
+                                    double vgk, double vpk, double& dIdVgk, double& dIdVpk) const noexcept
+    {
+        dIdVgk = dIdVpk = 0.0;
+        if (vpk <= 0.0) return 0.0;
+        const auto invS = 1.0 / std::sqrt (t.kvb + vpk * vpk);
+        const auto z = t.kp * (invMu + vgk * invS);
+        if (z < kSpMin) return 0.0;
+        double L, sig;
+        if (z >= kSpMax)
+        {
+            L = z; sig = 1.0;
+        }
+        else
+        {
+            const double pos = (z - kSpMin) * kSpInv;
+            const int idx = (int) pos;
+            const double h = (pos - (double) idx) * kSpStep;
+            const auto e0 = sp[(size_t) idx];
+            const double ds = e0.sig * (1.0 - e0.sig);
+            const double d2s = ds * (1.0 - 2.0 * e0.sig);
+            L = e0.L + h * (e0.sig + h * (0.5 * ds + (1.0 / 6.0) * h * d2s));
+            sig = e0.sig + h * (ds + 0.5 * h * d2s);
+        }
+        const auto e1 = vpk * invKp * L;
+        if (e1 <= 1.0e-12) return 0.0;
+        const auto pw = pow04 (e1);
+        const auto c = twoOverKg1 * pw;
+        const auto ip = c * e1;
+        const auto dIde1 = t.ex * c;
+        const auto de1du = vpk * sig * invS;
+        const auto de1dw = L * invKp - sig * vgk * vpk * vpk * (invS * invS * invS);
+        dIdVgk = dIde1 * de1du;
+        dIdVpk = dIde1 * de1dw;
+        return ip;
+    }
+
+    inline double gridCurrentFast (const Tube& t, double vgk, double& dIdVgk) const noexcept
+    {
+        if (vgk <= -0.8634) { dIdVgk = 0.0; return t.ig0; }
+        if (vgk < kIgMax1)
+        {
+            const double pos = (vgk - kIgMin1) * kIgInv1;
+            const int idx = (int) pos;
+            const double f = pos - (double) idx;
+            const auto& a = ig1[(size_t) idx];
+            const auto& b = ig1[(size_t) (idx + 1)];
+            const double f2 = f * f, f3 = f2 * f;
+            const double h00 = 2.0 * f3 - 3.0 * f2 + 1.0;
+            const double h10 = f3 - 2.0 * f2 + f;
+            const double h01 = -2.0 * f3 + 3.0 * f2;
+            const double h11 = f3 - f2;
+            const double ig = h00 * a.ig + h10 * kIgStep1 * a.dig + h01 * b.ig + h11 * kIgStep1 * b.dig;
+            const double dh00 = (6.0 * f2 - 6.0 * f) * kIgInv1;
+            const double dh10 = 3.0 * f2 - 4.0 * f + 1.0;
+            const double dh11 = 3.0 * f2 - 2.0 * f;
+            dIdVgk = dh00 * (a.ig - b.ig) + dh10 * a.dig + dh11 * b.dig;
+            return ig;
+        }
+        if (vgk < kIgMax2)
+        {
+            const double pos = (vgk - kIgMin2) * kIgInv2;
+            const int idx = (int) pos;
+            const double f = pos - (double) idx;
+            const auto& a = ig2[(size_t) idx];
+            const auto& b = ig2[(size_t) (idx + 1)];
+            const double f2 = f * f, f3 = f2 * f;
+            const double h00 = 2.0 * f3 - 3.0 * f2 + 1.0;
+            const double h10 = f3 - 2.0 * f2 + f;
+            const double h01 = -2.0 * f3 + 3.0 * f2;
+            const double h11 = f3 - f2;
+            const double ig = h00 * a.ig + h10 * kIgStep2 * a.dig + h01 * b.ig + h11 * kIgStep2 * b.dig;
+            const double dh00 = (6.0 * f2 - 6.0 * f) * kIgInv2;
+            const double dh10 = 3.0 * f2 - 4.0 * f + 1.0;
+            const double dh11 = 3.0 * f2 - 2.0 * f;
+            dIdVgk = dh00 * (a.ig - b.ig) + dh10 * a.dig + dh11 * b.dig;
+            return ig;
+        }
+        return gridCurrent (t, vgk, dIdVgk);
+    }
+};
+
+inline const Ax7Tables& ax7Tables() noexcept { static const Ax7Tables t; return t; }
 } // namespace triode
 
 /** One solved triode stage, per-channel state. Runs at the oversampled rate. */
 class TriodeStage
 {
 public:
+    /** Rev3.12.1: the 5150-inspired cascade opts into the table-accelerated solver.
+        Default false keeps the reference solver, so Rectifier / Orange stay bit-identical. */
+    void setFastSolver (bool on) noexcept { fastSolver = on && tbl != nullptr; }
+    /** Rev3.12.1: mirror one channel's solver memory onto the other (duplicate-stereo collapse). */
+    void copyChannelState (int from, int to) noexcept { st[(size_t) to] = st[(size_t) from]; }
+
     void prepare (double sampleRate, const triode::StageParts& parts, const triode::Tube& tube = triode::ax7()) noexcept
     {
         fs = sampleRate; p = parts; t = tube;
@@ -196,9 +361,20 @@ public:
         rc  = p.cc > 0.0 ? h / (2.0 * p.cc) : 0.0;
         gck = p.ck > 0.0 ? 2.0 * p.ck / h : 0.0;
         gkt = 1.0 / p.rk + gck;
+        invGkt = 1.0 / gkt;
         gb  = 1.0 / (p.rs + rc);
         gn  = gb + 1.0 / p.rg;
-        rth = 1.0 / gn + p.rgs;
+        invGn = 1.0 / gn;
+        rth = invGn + p.rgs;
+        invKp = 1.0 / t.kp;
+        invMu = 1.0 / t.mu;
+        twoOverKg1 = 2.0 / t.kg1;
+        const bool isDefaultAx7 = std::abs (t.ex - 1.4) < 1.0e-12
+                               && std::abs (t.cg - 13.9) < 1.0e-12
+                               && std::abs (t.xi - 1.354) < 1.0e-12
+                               && std::abs (t.gg - 6.062e-4) < 1.0e-12
+                               && std::abs (t.ig0 - 3.917e-8) < 1.0e-15;
+        tbl = isDefaultAx7 ? &triode::ax7Tables() : nullptr;
         op = triode::solveOperatingPoint (p, t);
         reset();
     }
@@ -208,7 +384,9 @@ public:
     {
         for (auto& s : st)
         {
-            s.u = s.u1 = op.vg - op.vk; s.w = s.w1 = op.vp - op.vk; s.k = op.vk; s.ick = 0.0;
+            s.u = s.u1 = s.u2 = op.vg - op.vk;
+            s.w = s.w1 = s.w2 = op.vp - op.vk;
+            s.k = op.vk; s.ick = 0.0;
             // DC: grid-leak node n = vg + rgs*ig, cap holds vs - n with vs = 0
             const auto n = op.vg + p.rgs * op.ig;
             s.vc = p.cc > 0.0 ? -n : 0.0;
@@ -220,6 +398,11 @@ public:
     /** vs: source voltage (deviation for AC-coupled stages). Returns the plate
         voltage deviation from the quiescent point. */
     inline double process (double vs, int ch) noexcept
+    {
+        return fastSolver ? processFast (vs, ch) : processReference (vs, ch);
+    }
+
+    inline double processReference (double vs, int ch) noexcept
     {
         auto& s = st[(size_t) ch];
         const auto ib  = p.cc > 0.0 ? gb * (s.vc + rc * s.ic) : 0.0;
@@ -281,6 +464,80 @@ public:
         return (w + k) - op.vp;
     }
 
+    inline double processFast (double vs, int ch) noexcept
+    {
+        auto& s = st[(size_t) ch];
+        const auto ib  = p.cc > 0.0 ? gb * (s.vc + rc * s.ic) : 0.0;
+        const auto vth = (gb * vs - ib) * invGn;
+        const auto jck = gck * s.k + s.ick;
+
+        // predictor: quadratic extrapolation of the last three solutions, with
+        // overshoot fallback to linear so sharp impulses stay well-behaved
+        auto u = 3.0 * (s.u - s.u1) + s.u2;
+        auto w = 3.0 * (s.w - s.w1) + s.w2;
+        if (std::abs (u - s.u) > 10.0) u = 2.0 * s.u - s.u1;
+        if (w < 0.5 * s.w) w = 0.5 * s.w;
+        double ip = 0, ig = 0, k = s.k;
+        int it = 0;
+        for (; it < 50; ++it)
+        {
+            double dIpu, dIpw, dIgu;
+            if (tbl != nullptr)
+            {
+                ip = tbl->plateCurrentFast (t, invKp, invMu, twoOverKg1, u, w, dIpu, dIpw);
+                ig = tbl->gridCurrentFast (t, u, dIgu);
+            }
+            else
+            {
+                ip = triode::plateCurrent (t, u, w, dIpu, dIpw);
+                ig = triode::gridCurrent (t, u, dIgu);
+            }
+            k = (ip + ig + jck) * invGkt;
+            const auto dku = (dIpu + dIgu) * invGkt, dkw = dIpw * invGkt;
+            const auto r1 = u + k - vth + rth * ig;
+            const auto r2 = p.b - w - k - p.ra * ip;
+            const auto j11 = 1.0 + dku + rth * dIgu, j12 = dkw;
+            const auto j21 = -dku - p.ra * dIpu, j22 = -1.0 - dkw - p.ra * dIpw;
+            const auto invDet = 1.0 / (j11 * j22 - j12 * j21);
+            auto du = (r1 * j22 - r2 * j12) * invDet;
+            auto dw = (j11 * r2 - j21 * r1) * invDet;
+            // step limiting: only where the grid conducts (exponential/power-law
+            // region) is a long step risky; from deep cut-off, jump straight to
+            // the conduction knee instead of crawling there 2 V at a time
+            {
+                const auto un = u - du;
+                if (un > u + 2.0) du = u - std::max (u + 2.0, std::min (un, 0.5));
+                else if (un < u - 2.0 && u > 0.5) du = u - std::max (un, std::min (u - 2.0, 0.5));
+            }
+            dw = std::clamp (dw, -100.0, 100.0);
+            if (w - dw < 0.0) dw = 0.5 * w;           // approach w = 0 by halving (plate law is degenerate there)
+            u -= du; w -= dw;
+            if (std::abs (du) < 1.0e-4 && std::abs (dw) < 1.0e-2)
+            {
+                // converged: carry the currents to the final point linearly
+                // (quadratic residual error < -115 dB at 768 kHz; saves an extra
+                // full Koren/Cohen-Helie evaluation per sample)
+                ip -= dIpu * du + dIpw * dw;
+                ig -= dIgu * du;
+                k = (ip + ig + jck) * invGkt;
+                ++it;
+                break;
+            }
+        }
+        lastIt = it;
+        // update the companions
+        const auto n = vth - (ig * invGn);        // leak node: n = (gb vs - ib - ig)/gn
+        if (p.cc > 0.0)
+        {
+            const auto i = gb * (vs - n) - ib;     // branch current through Cc
+            s.vc += rc * (i + s.ic);
+            s.ic = i;
+        }
+        s.ick = gck * k - jck;
+        s.k = k; s.u2 = s.u1; s.w2 = s.w1; s.u1 = s.u; s.w1 = s.w; s.u = u; s.w = w;
+        return (w + k) - op.vp;
+    }
+
     inline float process (float vs, int ch) noexcept { return (float) process ((double) vs, ch); }
 
     const triode::OperatingPoint& operatingPoint() const noexcept { return op; }
@@ -322,19 +579,23 @@ public:
     Shelf cathodeShelf (double compensation = kShelfCompensation) const noexcept
     {
         if (p.ck <= 0.0 || p.rk <= 0.0) return {};
+        const auto opRef = triode::solveOperatingPoint (p, t);
         double gm, gp;
-        triode::plateCurrent (t, op.vg - op.vk, op.vp - op.vk, gm, gp);
+        triode::plateCurrent (t, opRef.vg - opRef.vk, opRef.vp - opRef.vk, gm, gp);
         const auto rp = 1.0 / gp, mu = gm * rp;
         const auto wz = 1.0 / (p.rk * p.ck);
         return { wz, wz * std::pow (1.0 + (mu + 1.0) * p.rk / (p.ra + rp), compensation) };
     }
 
 private:
-    struct State { double u = 0, w = 0, u1 = 0, w1 = 0, k = 0, ick = 0, vc = 0, ic = 0; };
+    struct State { double u = 0, w = 0, u1 = 0, w1 = 0, u2 = 0, w2 = 0, k = 0, ick = 0, vc = 0, ic = 0; };
     triode::StageParts p;
     triode::Tube t;
     triode::OperatingPoint op;
-    double fs = 192000.0, rc = 0, gck = 0, gkt = 1, gb = 1, gn = 1, rth = 1;
+    const triode::Ax7Tables* tbl = nullptr;
+    bool fastSolver = false;
+    double fs = 192000.0, rc = 0, gck = 0, gkt = 1, invGkt = 1, gb = 1, gn = 1, invGn = 1, rth = 1;
+    double invKp = 1.0 / 600.0, invMu = 0.01, twoOverKg1 = 2.0 / 1060.0;
     std::array<State, kMaxChannels> st {};
     int lastIt = 0;
 };
@@ -367,6 +628,7 @@ public:
         x1[c] = x; y1[c] = y;
         return y;
     }
+    void copyChannelState (int from, int to) noexcept { x1[(size_t) to] = x1[(size_t) from]; y1[(size_t) to] = y1[(size_t) from]; }
 private:
     bool on = false;
     double b0 = 1, b1 = 0, a1 = 0;

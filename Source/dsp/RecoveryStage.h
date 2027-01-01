@@ -77,6 +77,7 @@ public:
 
     float getDrive() const noexcept { return drive; }
     void reset() noexcept { hp.reset(); outDc.reset(); }
+    void copyChannelState (int from, int to) noexcept { hp.copyChannelState (from, to); outDc.copyChannelState (from, to); }
 
 private:
     Settings cfg;

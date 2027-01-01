@@ -52,6 +52,8 @@ public:
     }
 
     void reset() noexcept { x1.fill (0.0f); y1.fill (0.0f); }
+    /** Rev3.12.1: mirror channel `from` state onto channel `to` (duplicate-stereo collapse). */
+    void copyChannelState (int from, int to) noexcept { x1[(size_t) to] = x1[(size_t) from]; y1[(size_t) to] = y1[(size_t) from]; }
 
     inline float process (float x, int ch) noexcept
     {

@@ -100,6 +100,7 @@ public:
     }
 
     void reset() noexcept { for (auto& ch : st) for (auto& c : ch) c = {}; }
+    void copyChannelState (int from, int to) noexcept { st[(size_t) to] = st[(size_t) from]; }
 
     void setKnob (double knob) noexcept { knobTarget = std::clamp (knob, 0.0, 10.0); }
     void setParts (const PreNetworkParts& p) noexcept { parts = p; partsDirty = true; }
@@ -265,6 +266,7 @@ public:
         b0 = (float) ((c + wn) / a0); b1 = (float) ((wn - c) / a0); a1 = (float) ((wd - c) / a0);
     }
     void reset() noexcept { x1.fill (0.0f); y1.fill (0.0f); }
+    void copyChannelState (int from, int to) noexcept { x1[(size_t) to] = x1[(size_t) from]; y1[(size_t) to] = y1[(size_t) from]; }
     inline float process (float x, int ch) noexcept
     {
         const auto y = b0 * x + b1 * x1[(size_t) ch] - a1 * y1[(size_t) ch];
@@ -312,6 +314,7 @@ public:
     }
 
     void reset() noexcept { for (auto& ch : st) for (auto& c : ch) c = {}; }
+    void copyChannelState (int from, int to) noexcept { st[(size_t) to] = st[(size_t) from]; }
     void setHighInput (bool high) noexcept { padTarget = high ? 1.0f : 0.5f; }
     void snap() noexcept { padNow = padTarget; }
 
@@ -581,6 +584,7 @@ public:
             lp2[i].setup (OnePole::Type::lowPass, s.lp2 > 0.0 ? s.lp2 : 20000.0, fs);
             hp[i].reset(); lp[i].reset(); lp2[i].reset();
             tube[i].prepare (fs, voicing.tubes[i]);
+            tube[i].setFastSolver (true); // Rev3.12.1: table-accelerated solver (same physics, ~-115 dB)
             { const auto sh = tube[i].cathodeShelf (voicing.stageShelfCompensation[i] >= 0.0 ? voicing.stageShelfCompensation[i] : voicing.shelfCompensation); shelfEq[i].setup (sh.wz, sh.wp, fs); }
             map[i] = triode::mapStage (voicing.tubes[i], s.drive, s.bias, s.positive, s.negative, (double) (rhythm ? voicing.rhythmTriodeDrive[i] : voicing.triodeDrive[i]));
             map[i].outScale *= s.attenuation;
@@ -604,6 +608,19 @@ public:
     {
         for (size_t i = 0; i < 6; ++i) { hp[i].reset(); lp[i].reset(); lp2[i].reset(); tube[i].reset(); shelfEq[i].reset(); }
         inputNet.reset(); v2aOutHp.reset(); shelf.reset(); out.reset(); dc.reset(); net.reset();
+    }
+
+    /** Rev3.12.1: copy channel `from` memory to channel `to` so a duplicated stereo
+        input can run this cascade once and stay correct if the channels later differ. */
+    void copyChannelState (int from, int to) noexcept
+    {
+        for (size_t i = 0; i < 6; ++i)
+        {
+            hp[i].copyChannelState (from, to); lp[i].copyChannelState (from, to); lp2[i].copyChannelState (from, to);
+            tube[i].copyChannelState (from, to); shelfEq[i].copyChannelState (from, to);
+        }
+        inputNet.copyChannelState (from, to); v2aOutHp.copyChannelState (from, to); shelf.copyChannelState (from, to);
+        out.copyChannelState (from, to); dc.copyChannelState (from, to); net.copyChannelState (from, to);
     }
 
     void setPreGain (float knob) noexcept { net.setKnob ((double) knob); }
@@ -693,6 +710,7 @@ public:
     }
     inline float process (float x, int ch) noexcept { return stage.process (x * voicing.postScale, ch) * voicing.powerOut; }
     void reset() noexcept { stage.reset(); }
+    void copyChannelState (int from, int to) noexcept { stage.copyChannelState (from, to); }
 
     /** Post knob (0..10) -> pot gain (two-decade audio taper; 0 = silent). */
     static float postGain (float knob) noexcept { return (float) audioTaper ((double) knob); }
