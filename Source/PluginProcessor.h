@@ -23,6 +23,7 @@
 #include "dsp/OutputCeiling.h"
 #include "dsp/RectPower.h"
 #include "dsp/RevFStages.h"
+#include "dsp/RevFCascade.h"
 
 /** juicyboi — heavy-riff preamp. Two amps, each with its OWN full settings set
     (Rev2.4, docs/per-amp-state.md); `preamp_model` picks the one you hear:
@@ -238,6 +239,7 @@ private:
     std::atomic<float>* pRectPower = nullptr;    // Rev3.5 power section
     std::atomic<float>* pRectTubes = nullptr;
     std::atomic<float>* pRectMode = nullptr; // Rev3.5.1: 0 Modern (no NFB), 1 Vintage
+    std::atomic<float>* pRectVoicing = nullptr; // Rev3.13: 0 Red v2, 1 Rev F Circuit
     float p5 (jb::params::AmpSlot s) const noexcept { return p5150[(size_t) s]->load(); }
     juce::AudioParameterBool* bypassParam = nullptr;
     int baseLatency = 0;
@@ -251,9 +253,11 @@ private:
     jb::dsp::Od808Stage od, od5;               // per-amp boosts
     jb::dsp::Sd1Stage   sd1, sd15;
     jb::dsp::PreampCascade riffA, riffAv1, riffB; // Red v2, Red v1, Orange
+    jb::dsp::RevFCascade revFCascade;             // Rev3.13: full component-level RF-1F Red voicing
     // Rev3: which solved cascades ran last frame (gating; see processBlock)
-    bool riffARunning = false, riffAv1Running = false, riffBRunning = false, lead5Running = false, rhythm5Running = false;
+    bool riffARunning = false, riffAv1Running = false, riffBRunning = false, revFRunning = false, lead5Running = false, rhythm5Running = false;
     bool leadStereoLinked = true; // Rev3.12.1: ch1 5150 memory matches ch0
+    bool revFStereoLinked = true; // Rev3.13: ch1 Rev F Circuit memory matches ch0
     jb::dsp::ToneStack tone;
     jb::dsp::RecoveryStage rectRecovery; // post-TMB recovery gain (Rev2.2)
     jb::dsp::SpeakerLoad rectSpeaker; // Red v2 power-amp / 4x12 low end (Rev2.3), POWER off
@@ -290,7 +294,7 @@ private:
 
     juce::SmoothedValue<float> modelMix; // base-rate, after both amps' gates (Rev2.4)
     juce::SmoothedValue<float> inputGain, masterGain, bypassMix; // base rate (inputGain = shared cal)
-    juce::SmoothedValue<float> odMix, odTypeMix, channelMix, redVoiceMix; // oversampled rate
+    juce::SmoothedValue<float> odMix, odTypeMix, channelMix, redVoiceMix, rectRevFMix; // oversampled rate
     juce::SmoothedValue<float> odMix5, odTypeMix5, chMix5, postLead5, postRhythm5; // oversampled rate
     juce::SmoothedValue<float> preampOutMix;   // base rate, cab / 5150 load crossfade
     juce::SmoothedValue<float> preampOutMixOs; // 4x rate, Red v2 SpeakerLoad crossfade

@@ -78,10 +78,10 @@ int rectPowerValidation()
         const auto& ps = p.getParameters();
         auto idAt = [&] (int i) { auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*> (ps[i]); return w != nullptr ? w->paramID : juce::String(); };
         const int n = ps.size();
-        check ("rect_power, rect_power_tubes, rect_rectifier (legacy), rect_mode appended after PITCH (followed by Rev3.11 m5150_input)",
-               n > 5 && idAt (n - 5) == "rect_power" && idAt (n - 4) == "rect_power_tubes" && idAt (n - 3) == "rect_rectifier" && idAt (n - 2) == "rect_mode"
-                   && idAt (n - 1) == "m5150_input"
-                   && idAt (n - 6) == jb::params::ampPitchId (1, (jb::params::PitchSlot) (jb::params::numPitchSlots - 1)));
+        check ("rect_power, rect_power_tubes, rect_rectifier (legacy), rect_mode appended after PITCH (followed by Rev3.11 m5150_input, Rev3.13 rect_voicing)",
+               n > 6 && idAt (n - 6) == "rect_power" && idAt (n - 5) == "rect_power_tubes" && idAt (n - 4) == "rect_rectifier" && idAt (n - 3) == "rect_mode"
+                   && idAt (n - 2) == "m5150_input" && idAt (n - 1) == "rect_voicing"
+                   && idAt (n - 7) == jb::params::ampPitchId (1, (jb::params::PitchSlot) (jb::params::numPitchSlots - 1)));
         auto* tubes = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter ("rect_power_tubes"));
         auto* mode  = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter ("rect_mode"));
         check ("fresh instance: POWER off (Rev3.6), 6L6, Modern (no NFB)",

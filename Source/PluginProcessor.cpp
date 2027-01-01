@@ -71,6 +71,7 @@ JuicyboiAudioProcessor::JuicyboiAudioProcessor()
     pRectPower     = apvts.getRawParameterValue (params::id::rectPower);
     pRectTubes     = apvts.getRawParameterValue (params::id::rectPowerTubes);
     pRectMode      = apvts.getRawParameterValue (params::id::rectMode);
+    pRectVoicing   = apvts.getRawParameterValue (params::id::rectVoicing);
 
     voicingA   = dsp::voicings::riffA();   // Red v2
     voicingAv1 = dsp::voicings::riffAv1(); // Red v1
@@ -157,6 +158,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     riffA.prepare (osRate, voicingA);
     riffAv1.prepare (osRate, voicingAv1);
     riffB.prepare (osRate, voicingB);
+    revFCascade.prepare (osRate);
     tone.prepare (osRate);     // Rev2.2: TMB + recovery run inside the 4x region
     {
         dsp::RecoveryStage::Settings rs;
@@ -209,6 +211,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     odTypeMix .reset (osRate, 0.02);
     channelMix.reset (osRate, 0.02);
     redVoiceMix.reset (osRate, 0.03);
+    rectRevFMix.reset (osRate, 0.025);
     odMix5    .reset (osRate, 0.015);
     odTypeMix5.reset (osRate, 0.02);
     chMix5    .reset (osRate, 0.02);
@@ -229,6 +232,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     odTypeMix .setCurrentAndTargetValue (pOdType->load() > 0.5f ? 1.0f : 0.0f); // 1 = SD-1
     channelMix.setCurrentAndTargetValue (pChannel->load() > 0.5f ? 1.0f : 0.0f);
     redVoiceMix.setCurrentAndTargetValue (redVoiceTarget());
+    rectRevFMix.setCurrentAndTargetValue (pRectVoicing->load() > 0.5f ? 1.0f : 0.0f);
     {
         using S = params::AmpSlot;
         odMix5    .setCurrentAndTargetValue (p5 (S::odEnable) > 0.5f ? 1.0f : 0.0f);
@@ -277,6 +281,8 @@ void JuicyboiAudioProcessor::releaseResources()
     oversampler.reset();
     leadOversampler.reset();
     leadStereoLinked = true;
+    revFStereoLinked = true;
+    revFRunning = false;
 }
 
 bool JuicyboiAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -326,6 +332,7 @@ void JuicyboiAudioProcessor::updateParameters()
     riffA.setGain (gain01);
     riffAv1.setGain (gain01);
     riffB.setGain (gain01);
+    revFCascade.setGain (gain01);
 
     if (ch != lastChannel)
     {
@@ -390,6 +397,7 @@ void JuicyboiAudioProcessor::updateParameters()
         rectPowerMix.setTargetValue (pw);
         rectEl34Mix.setTargetValue (pRectTubes->load() > 0.5f ? 1.0f : 0.0f);
         rectVintageMix.setTargetValue (pRectMode->load() > 0.5f ? 1.0f : 0.0f);
+        rectRevFMix.setTargetValue (pRectVoicing->load() > 0.5f ? 1.0f : 0.0f);
     }
 
     tuner.setEnabled (pTunerOn->load() > 0.5f);
@@ -583,6 +591,26 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
     // while channel 1's 5150 memory is known to match channel 0, so a later
     // true-stereo block continues from the correct state. Rectifier / Orange
     // still run every channel.
+    bool dupRevF = false;
+    if (numProc == 2 && rectAudible
+        && rectRevFMix.getCurrentValue() >= 1.0f && ! rectRevFMix.isSmoothing()
+        && channelMix.getCurrentValue() <= 0.0f && ! channelMix.isSmoothing())
+    {
+        const auto* a = buffer.getReadPointer (0, start);
+        const auto* b = buffer.getReadPointer (1, start);
+        bool same = true;
+        for (int i = 0; i < len; ++i)
+            if (a[i] != b[i]) { same = false; break; }
+        if (! same)
+            revFStereoLinked = false;
+        else if (revFStereoLinked)
+            dupRevF = true;
+    }
+    else if (numProc == 2 && rectAudible)
+    {
+        revFStereoLinked = false;
+    }
+
     bool dupLead = false;
     if (numProc == 2 && amp5Audible)
     {
@@ -598,7 +626,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
     }
 
     oversampler.processParallel (block, leadBlock, leadOversampler, rectAudible, amp5Audible,
-        [this, numProc, rectAudible, amp5Audible, warm, dupLead] (juce::dsp::AudioBlock<float>& up, juce::dsp::AudioBlock<float>& leadUp)
+        [this, numProc, rectAudible, amp5Audible, warm, dupLead, dupRevF] (juce::dsp::AudioBlock<float>& up, juce::dsp::AudioBlock<float>& leadUp)
     {
         const auto n = (int) juce::jmax (up.getNumSamples(), leadUp.getNumSamples());
         for (int i = 0; i < n; ++i)
@@ -609,6 +637,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             const auto typeAmt = odTypeMix.getNextValue(); // 0 = OD-808, 1 = SD-1
             const auto chAmt   = channelMix.getNextValue();
             const auto rvAmt   = redVoiceMix.getNextValue(); // 0 = Red v1, 1 = Red v2
+            const auto revFAmt = rectRevFMix.getNextValue(); // 0 = Red v2, 1 = Rev F Circuit
             const auto spkAmt  = rvAmt * (1.0f - chAmt); // Red v2 share of the Rect output (Rev2.3)
             const auto poOs    = preampOutMixOs.getNextValue(); // 0 = Full Amp, 1 = skip SpeakerLoad
             const auto redRecDrive = recoveryRed + poOs * (recoveryRedPreamp - recoveryRed);
@@ -655,19 +684,23 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             sd15Running = runSd15;
 
             // Rev3 cascade gating (see above)
-            const bool rectMorph = warm || channelMix.isSmoothing() || redVoiceMix.isSmoothing();
-            const bool runA   = rectAudible && (rectMorph || ((1.0f - chAmt) * rvAmt > 0.0f));
-            const bool runAv1 = rectAudible && (rectMorph || ((1.0f - chAmt) * (1.0f - rvAmt) > 0.0f));
-            const bool runB   = rectAudible && (rectMorph || chAmt > 0.0f);
+            const bool rectMorph = warm || channelMix.isSmoothing() || redVoiceMix.isSmoothing() || rectRevFMix.isSmoothing();
+            const bool runA    = rectAudible && (rectMorph || ((1.0f - chAmt) * rvAmt * (1.0f - revFAmt) > 0.0f));
+            const bool runRevF = rectAudible && (rectMorph || ((1.0f - chAmt) * rvAmt * revFAmt > 0.0f));
+            const bool runAv1  = rectAudible && (rectMorph || ((1.0f - chAmt) * (1.0f - rvAmt) > 0.0f));
+            const bool runB    = rectAudible && (rectMorph || chAmt > 0.0f);
             const bool runLead5   = amp5Audible && (warm || chMix5.isSmoothing() || leadAmt > 0.0f);
             const bool runRhythm5 = amp5Audible && (warm || chMix5.isSmoothing() || leadAmt < 1.0f);
             if (runA && ! riffARunning)          riffA.reset();
+            if (runRevF && ! revFRunning)        revFCascade.reset();
             if (runAv1 && ! riffAv1Running)      riffAv1.reset();
             if (runB && ! riffBRunning)          riffB.reset();
             if (runLead5 && ! lead5Running)      lead5.reset();
             if (runRhythm5 && ! rhythm5Running)  rhythm5.reset();
-            riffARunning = runA; riffAv1Running = runAv1; riffBRunning = runB;
+            riffARunning = runA; revFRunning = runRevF; riffAv1Running = runAv1; riffBRunning = runB;
             lead5Running = runLead5; rhythm5Running = runRhythm5;
+            if (runRevF) revFCascade.beginFrame();
+            float revFCh0 = 0.0f, boostedCh0 = 0.0f;
 
             for (int ch = 0; ch < numProc; ++ch)
             {
@@ -679,15 +712,40 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 // Type and on/off are short equal-gain crossfades so switching
                 // never clicks. Rev2.2: the solved clippers only run while they
                 // are audible (a stage restarts from rest when it is needed).
-                const auto odOut  = runOd  ? od.process (x, ch)  : x;
-                const auto sd1Out = runSd1 ? sd1.process (x, ch) : x;
-                const auto wet    = odOut + typeAmt * (sd1Out - odOut);
-                const auto boosted = x + odAmt * (wet - x);
+                float boosted;
+                if (dupRevF && ch == 1)
+                    boosted = boostedCh0;
+                else
+                {
+                    const auto odOut  = runOd  ? od.process (x, ch)  : x;
+                    const auto sd1Out = runSd1 ? sd1.process (x, ch) : x;
+                    const auto wet    = odOut + typeAmt * (sd1Out - odOut);
+                    boosted = x + odAmt * (wet - x);
+                    if (ch == 0) boostedCh0 = boosted;
+                }
 
-                // All cascades run (state stays warm); Red v1/v2 and
+                // All cascades run (state stays warm); Red v1/v2, Rev F Circuit and
                 // Red/Orange switching are short equal-gain crossfades.
                 // Rev3.9: Red v2 only, the V3B cathode follower between V3A and the TMB
-                const auto a2 = runA   ? rectV3B.process (riffA.process (boosted, ch), ch) : 0.0f;
+                float a2;
+                if (revFAmt <= 0.0f)
+                    a2 = runA ? rectV3B.process (riffA.process (boosted, ch), ch) : 0.0f;
+                else if (revFAmt >= 1.0f)
+                {
+                    if (dupRevF && ch == 1)
+                        a2 = revFCh0;
+                    else
+                    {
+                        a2 = runRevF ? revFCascade.process (boosted, ch) : 0.0f;
+                        if (ch == 0) revFCh0 = a2;
+                    }
+                }
+                else
+                {
+                    const auto a2Red  = runA    ? rectV3B.process (riffA.process (boosted, ch), ch) : 0.0f;
+                    const auto a2RevF = runRevF ? revFCascade.process (boosted, ch) : 0.0f;
+                    a2 = a2Red + revFAmt * (a2RevF - a2Red);
+                }
                 const auto a1 = runAv1 ? riffAv1.process (boosted, ch) : 0.0f;
                 // exact endpoints when settled (a gated-off cascade contributes nothing)
                 const auto a  = rvAmt >= 1.0f ? a2 : (rvAmt <= 0.0f ? a1 : a1 + rvAmt * (a2 - a1));
@@ -791,6 +849,12 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
         }
     });
 
+    if (dupRevF)
+    {
+        od.copyChannelState (0, 1);
+        sd1.copyChannelState (0, 1);
+        revFCascade.copyChannelState (0, 1);
+    }
     if (dupLead)
     {
         od5.copyChannelState (0, 1);

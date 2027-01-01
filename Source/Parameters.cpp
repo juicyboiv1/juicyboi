@@ -331,12 +331,15 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     // Modern = no global NFB, Vintage = NFB through R276 47K. Default Modern.
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectMode, versionHint }, "Rectifier Power Amp Mode",
                                                         StringArray { "Modern", "Vintage" }, 0));
-
     // Rev3.11 (appended last): 5150-inspired input jack (Peavey EVH 5150 drawing 81501510:
     // J37 HIGH = R27||R30 11K series, J39 NORMAL = R30 22K series / R27 22K shunt 6 dB pad).
     // Default High (1) so legacy sessions load as High.
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::m5150Input, versionHint }, "5150 Input",
                                                         StringArray { "Normal", "High" }, 1));
+
+    // Rev3.13 (appended last): Rectifier Red-channel voicing (0 = Red v2 default, 1 = Rev F Circuit).
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectVoicing, versionHint }, "Rectifier Red Voicing",
+                                                        StringArray { "Red v2", "Rev F Circuit" }, 0));
 
     return layout;
 }

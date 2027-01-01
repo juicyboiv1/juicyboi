@@ -23,7 +23,7 @@ namespace
     constexpr int knobSize = 68;
     constexpr int knobLeft = 488, knobRight = 1052;
     constexpr int knob5150Size = 54, knob5150Left = 500; // 9 knobs on the 5150 faceplate (no Input)
-    constexpr int rectToggleLeftCx = 160, rectTogglePitch = 52; // Rev3.5.1: six Rectifier switches, evenly spaced
+    constexpr int rectToggleLeftCx = 152, rectTogglePitch = 45; // Rev3.13: seven Rectifier switches, evenly spaced
 
     String knobTip (const String& name, double v, const String& extra = {})
     {
@@ -75,6 +75,7 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
       standby (p.apvts, pid::bypass, "STBY", "ON", false),
       model (p.apvts, pid::preampModel, "5150", "RECT", true),
       channel (p.apvts, pid::channel, "ORNG", "RED", true),
+      revF    (p.apvts, pid::rectVoicing, "REV F", "RED2", true),
       input5 (p.apvts, pid::m5150Input, "HIGH", "NORMAL", true),
       channel5 (p.apvts, pid::m5150Channel, "LEAD", "RHY", true),
       bright (p.apvts, pid::m5150Bright, "BRT", "OFF", true),
@@ -101,9 +102,11 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
     powerTubes.extraTip = "Power tubes: 6L6 (-51 V bias, more headroom, rounder) or EL34 (-39 V bias, more mids, earlier breakup).";
     ampMode.extraTip = "Power-amp mode (switching table, LDR19): MDRN = Modern, no global negative feedback (default); VINT = Vintage, "
                        "feedback through R276 47K. Rectifier is the Silicon Diode.";
+    revF.extraTip = "Rectifier Red voicing: RED2 = Red v2 (Rev3.12 default); REV F = full component-level RF-1F solved 12AX7 circuit "
+                    "(V1A -> 250K Gain / .002u+.001u network -> V2A -> V2B + 1nF snubber -> V3A -> V3B CF). Red channel only.";
     for (auto* t : { &standby, &model })
         addAndMakeVisible (*t);
-    for (auto* t : { &channel, &input5, &channel5, &bright, &crunch, &power, &powerTubes, &ampMode })
+    for (auto* t : { &channel, &revF, &input5, &channel5, &bright, &crunch, &power, &powerTubes, &ampMode })
         addChildComponent (*t);
     addAndMakeVisible (pilot);
     for (auto& l : knobLabels)
@@ -189,6 +192,7 @@ void AmpHead::updateFaceplate()
         knobs[i]->setAlpha (a);
     }
     channel.setVisible (rect);
+    revF.setVisible (rect);
     for (auto* t : { &power, &powerTubes, &ampMode })
         t->setVisible (rect);
     input5.setVisible (! rect);
@@ -197,6 +201,9 @@ void AmpHead::updateFaceplate()
     crunch.setVisible (! rect);
 
     channel.setAlpha (a);
+    const bool redActive = ! channel.isOne();
+    revF.setEnabled (redActive);
+    revF.setAlpha (a * (redActive ? 1.0f : 0.45f));
 
     const bool rhythm = ! channel5.isOne();
     bright.setEnabled (rhythm);
@@ -255,8 +262,8 @@ void AmpHead::layoutKnobs (int m)
     if (m == 1) { place (standby, 194, 44); place (model, 244, 44); place (input5, 298, 52); }
     else
     {
-        Component* row[] { &power, &powerTubes, &ampMode, &standby, &model, &channel };
-        for (int i = 0; i < 6; ++i) place (*row[i], rectToggleLeftCx + rectTogglePitch * i, 42);
+        Component* row[] { &power, &powerTubes, &ampMode, &standby, &model, &channel, &revF };
+        for (int i = 0; i < 7; ++i) place (*row[i], rectToggleLeftCx + rectTogglePitch * i, 38);
     }
     const auto knobs = labelledKnobs();
     const int first = m == 0 ? 0 : numRectKnobs, count = m == 0 ? numRectKnobs : num5150Knobs;

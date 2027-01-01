@@ -91,6 +91,10 @@ namespace id
     inline constexpr const char* rectPowerTubes = "rect_power_tubes"; // 0 = 6L6, 1 = EL34
     inline constexpr const char* rectRectifier  = "rect_rectifier";   // legacy (Rev3.5.0), ignored: the rectifier is the Silicon Diode
     inline constexpr const char* rectMode       = "rect_mode";        // Rev3.5.1: 0 = Modern (no NFB), 1 = Vintage (NFB)
+    // Rev3.13 (appended, after rect_mode): Rectifier Red-channel voicing.
+    // 0 = Red v2 (default; every legacy session loads unchanged), 1 = Rev F Circuit
+    // (full component-level RF-1F solved 12AX7 cascade).
+    inline constexpr const char* rectVoicing    = "rect_voicing";
 }
 
 /** Parameter ID of the cab HPF or LPF for amp 0 (Rectifier) or 1 (5150). */

@@ -42,6 +42,7 @@ public:
         reset();
     }
     void reset() noexcept { lp.reset(); }
+    void copyChannelState (int from, int to) noexcept { lp.copyChannelState (from, to); }
     bool enabled() const noexcept { return scale > 0.0; }
 
     static inline double knee (double u) noexcept // u >= 0, limit at 1
