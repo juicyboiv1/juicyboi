@@ -1,17 +1,22 @@
 #pragma once
 
 // Dual-channel high-gain preamp voicings derived from Dual Rectifier Rev E–era
-// preamp circuit *principles* (shared cascaded 12AX7 path + per-channel FMV
+// preamp circuit *principles* (shared cascaded 12AX7 path + per-channel passive
 // tone stacks). Original coefficients — not a product clone.
 //
 // Channel 1 = Red path. Channel 2 = Orange path.
 // Schematic cues used (RF-1F / Rev E family style):
 //   - Shared cascade: V1A → A250k gain → V2A → V2B → V3A → V3B cathode follower
-//   - Separate Red / Orange FMV stacks after the CF (LDR-switched)
-//   - Red TMB:   Ct=680p, Cmid=Cbass=22n, Rslope=47k; pots T=250k B=1M M=25k
-//   - Orange TMB: Ct=500p, same otherwise
+//   - Separate Red / Orange passive TMB stacks after the CF (LDR-switched)
+//   - TMB parts (Rev2 solves the real network; values read off the RF-1F
+//     preamp sheet, see redTmb / orangeTmb below and docs/tonestack.md):
+//       Red:    Treble 250K, C4 680pF, R273 47K, C23 .02uF bass, C24 .02uF mid,
+//               Bass 1M, Mid 25K
+//       Orange: Treble 250K, C5 500pF, R274 47K, C25 .02uF, C26 .02uF, 1M, 25K
 //   - Presence (Red path): 25k + ~22k + 3n ≈ 2.4 kHz NFB-shelf corner
 //   - Gain pot: audio taper, 250k (always)
+
+#include "TriodeParts.h"
 
 #include <array>
 #include <algorithm>
@@ -19,6 +24,30 @@
 
 namespace jb::dsp
 {
+/** Passive Treble/Bass/Mid stack parts (ohms / farads) + fixed makeup gain.
+    Solved by jb::dsp::tmb (ToneStack.h). Defaults = Red set (RF-1F sheet). */
+struct TmbComponents
+{
+    double rt = 250e3;    // treble pot
+    double rb = 1e6;      // bass pot (rheostat)
+    double rm = 25e3;     // mid pot
+    double rs = 47e3;     // slope resistor
+    double ct = 680e-12;  // treble cap
+    double cb = 20e-9;    // bass cap
+    double cm = 20e-9;    // mid cap
+    double makeupDb = 5.0; // after the stack: brings default-knob level back to Rev1
+};
+
+/** Speaker-load interaction parts (SpeakerLoad.h, Rev2.3). res = 0 -> bypass. */
+struct SpeakerLoadParams
+{
+    double re   = 6.4;   // speaker DC (voice-coil) resistance, ohms
+    double res  = 0.0;   // motional resistance at resonance (|Z|max - Re), ohms
+    double f0   = 106.0; // in-cabinet impedance resonance, Hz
+    double q    = 3.0;   // resonance (mechanical) Q of the impedance peak
+    double zout = 3.7;   // amplifier output impedance at the speaker tap, ohms
+};
+
 struct TriodeStageVoicing
 {
     double couplingHpHz;  // coupling / cathode-bypass style low cut
@@ -29,12 +58,55 @@ struct TriodeStageVoicing
     float  negHardness;   // -half flattening (cutoff)
 };
 
+/** Rev3.8 hybrid V1A (docs/rect-tight.md "Rev3.8"): the Rev2.4 curve keeps V1A's transfer and
+    harmonics; only the solved stage's slow dynamics are added, as a slowly varying offset on the
+    curve's bias. Both envelopes are driven by EVEN (rectified) quantities, so there is no linear
+    low-frequency path (no cathode-shelf LF loss, no LF gain), and shape::triode removes
+    curve(bias) with the same offset bias, so the offset itself never reaches the output as a
+    step / thump. amount 0 = off (bit-identical to the plain curve).
+      cathode: the bias walks with the mean plate-current change, offset = -kCath * E_k, E_k the
+               even part of the stage's current deviation through the cathode node
+               (attack Ck * (Rk || (Ra + rp) / (mu + 1)), release Ck * Rk).
+      grid:    overdrive past the curve's conduction knee (1 / posHardness) charges a coupling
+               cap that recovers slowly, offset = -kGrid * E_g (colder), attack Cc * (Rs + Rgs), release
+               Cc * (Rs + Rg). */
+struct HybridBias
+{
+    float  amount = 0.0f;                    // 0..1, internal (no parameter)
+    float  kCath = 0.0f, kGrid = 0.0f;       // offsets at amount 1, curve-input units
+    double cathAttackS = 0.0, cathReleaseS = 0.0, gridAttackS = 0.0, gridReleaseS = 0.0;
+};
+
 struct ChannelVoicing
 {
     static constexpr int maxStages = 4;
 
     int numStages = 4;
     std::array<TriodeStageVoicing, maxStages> stages {};
+
+    // Rev3.6 (docs/rev3.6-back-to-rev2.md): the gain/bias/hardness curves above
+    // ARE the amp again (the Rev2.4 tone). The Rev3-Rev3.5.1 solved 12AX7 stages
+    // (TriodeStage, these parts, drive levels from TriodeCalibration.h) are kept
+    // only as an A/B reference for tests and tools (solvedTriodes = true).
+    std::array<triode::StageParts, maxStages> tubes { triodeparts::rectoV1A(), triodeparts::rectoV2A(),
+                                                      triodeparts::rectoV2B(), triodeparts::rectoV3A() };
+    std::array<float, maxStages> triodeDrive { 1.0f, 1.0f, 1.0f, 1.0f }; // per-stage drive trim (TriodeCalibration::mapStage)
+    float triodeMakeup = 1.0f;  // Rev3 level trim on top of makeup (solved stages only)
+    bool solvedTriodes = false; // Rev3.6: false = Rev2.4 curves (shipped); true = Rev3.x solved stages (tests/tools only)
+    // Rev3.7 (docs/rect-tight.md): per-stage solved 12AX7 (bit i = stage i) on top of the
+    // Rev2.4 curves; 0 = every stage on the Rev2.4 curve (Rev3.6). solvedTriodes = true
+    // still means all four (Rev3.x reference). The per-stage cathode give-back
+    // (ShelfEq fraction, Triode.h cathodeShelf: 0 = bare schematic, 0.8 = Rev3) and
+    // the level trim only act on stages solved through the mask.
+    unsigned solvedStageMask = 0;
+    std::array<double, maxStages> stageShelfCompensation { 0.8, 0.8, 0.8, 0.8 };
+    float solvedMaskLevel = 1.0f;
+    std::array<float, maxStages> solvedMaskDrive { 1.0f, 1.0f, 1.0f, 1.0f }; // TriodeCalibration::mapStage drive (1 = Rev2.4 half-clip point)
+    // Rev3.7: bit i = stage i (on the Rev2.4 curve) gets its real cathode-bypass
+    // shelf as a linear CathodeShelfCut in front of the curve (parts from `tubes`).
+    unsigned cathodeShelfMask = 0;
+    // Rev3.8: hybrid V1A slow bias dynamics on stage 0's Rev2.4 curve (amount 0 = off)
+    HybridBias hybridV1A;
 
     int    gainPotAfterStage = 0;
     float  gainPotMin = 0.02f;
@@ -44,41 +116,77 @@ struct ChannelVoicing
     double postLpHz = 7000.0;
     float  makeup = 0.6f;
 
-    // Passive FMV component cues (ohms / farads) — used by ToneStack
-    double fmvCt = 680e-12;   // treble cap
-    double fmvCm = 22e-9;     // mid cap
-    double fmvCb = 22e-9;     // bass cap
-    double fmvRs = 47e3;      // slope resistor
-    double fmvRt = 250e3;     // treble pot
-    double fmvRb = 1e6;       // bass pot
-    double fmvRm = 25e3;      // mid pot
+    // Passive TMB parts (sourced schematic values) + level makeup
+    TmbComponents tmb {};
 
     // Presence shelf corner (NFB-loop principle)
     double presenceHz = 2400.0;
 
-    // Cached EQ centres filled by makeRed / makeOrange
-    double bassHz = 100.0, midHz = 650.0, midQ = 0.75, trebleHz = 2800.0;
+    // Post-TMB recovery stage (RecoveryStage, Rev2.2): drive (0 = clean) and
+    // operating-point bias of the asymmetric curve. Tuned with
+    // juicyboi_harmonics so Red reaches at least Rev1's THD / harmonic count
+    // at matched knobs (docs/diode-clippers.md, "Rev2.2 gain recovery").
+    float recoveryDrive = 0.0f;
+    float recoveryBias  = 0.40f;
+    float recoveryOutGain = 1.07f; // +0.6 dB: undoes the stage's compression at default knobs
+
+    // Power-amp / 4x12 load interaction after the recovery stage (Rev2.3).
+    // Default = bypass; only Red v2 sets it (rectoSpeakerLoad()).
+    SpeakerLoadParams speakerLoad {};
+
+    // Rev3.7 (docs/rect-tight.md): the PI -> power-grid coupling (C31/C32 .047uF into
+    // R223/R222 220K, 15.4 Hz) after the recovery stage on the POWER-off path; the
+    // RectPower section already has it. 0 = off (Rev3.6). Only voicingA (Red) uses it.
+    double postRecoveryHpHz = 0.0;
+    float  postRecoveryGain = 1.0f; // level trim with that coupling (POWER-off path only)
 };
 
 namespace voicings
 {
-inline void fillFmvCentres (ChannelVoicing& v)
+/** Rectifier passive TMB component sets, read off the Mesa/Boogie Dual
+    Rectifier preamp sheet "RF-1F" (6-93), Red and Orange stacks:
+      Red:    TRBL 250K, C4 680pF (treble), R273 47K (slope), C23 .02uF (bass),
+              C24 .02uF (mid), BASS 1M, MID 25K
+      Orange: TRBL 250K, C5 500pF, R274 47K, C25 .02uF, C26 .02uF, BASS 1M, MID 25K
+    The sheet prints the bass/mid caps as ".02" (20 nF); earlier juicyboi notes
+    said 22n. Pot tapers are NOT printed on that sheet: Bass = audio and
+    Treble/Mid = linear are assumptions (matching the tapers printed on the
+    5150 sheet). The LDR8/LDR9 channel switching, R215 1M bridge and the 1M
+    master load on the wiper are not modelled (ideal source, unloaded output).
+    makeupDb only restores the Rev1 level at default knobs (Bass 5, Mid 4,
+    Treble 5.5); it does not change the network. */
+inline TmbComponents redTmb()
 {
-    // Rough RC centres from the FMV network (starting points for the
-    // placeholder biquad stack; replace later with a full bilinear FMV TF).
-    const auto midCorner = 1.0 / (2.0 * 3.141592653589793 * v.fmvRm * v.fmvCm);
-    const auto bassCorner = 1.0 / (2.0 * 3.141592653589793 * v.fmvRb * v.fmvCb);
-    const auto trebleCorner = 1.0 / (2.0 * 3.141592653589793 * v.fmvRs * v.fmvCt);
+    return { 250e3, 1e6, 25e3, 47e3, 680e-12, 20e-9, 20e-9, 5.00 };
+}
 
-    v.bassHz   = std::clamp (bassCorner, 40.0, 200.0);
-    v.midHz    = std::clamp (midCorner,  400.0, 1200.0);
-    v.midQ     = 0.75;
-    // Treble shelf sits above the slope/Ct interaction band
-    v.trebleHz = std::clamp (trebleCorner * 2.5, 1800.0, 4500.0);
+inline TmbComponents orangeTmb()
+{
+    return { 250e3, 1e6, 25e3, 47e3, 500e-12, 20e-9, 20e-9, 6.00 };
+}
+
+/** Rev2.3 Red v2 low end: tube power amp into a closed-back V30 4x12.
+    Values (nominal; the amp's own output impedance was not measured):
+      f0 = 106 Hz  impedance resonance of a Rectifier Oversized 4x12 with
+                   Vintage 30s (Redwirez impedance sweep, Fractal Audio forum
+                   thread "LF Resonant Frequency"; Recto 4x12s measure ~106-111 Hz)
+      Re = 6.4 ohm, |Z|max ~31 ohm (Res = 25), Q = 3: typical 8-ohm V30 4x12
+                   closed-box impedance peak (nominal, not a measured curve)
+      Zo = 3.7 ohm closed-loop output impedance (damping factor ~2.2 at the
+                   8-ohm tap) for Red VINTAGE, which has power-amp NFB: the
+                   switching matrix turns LDR19 ON in "RD VINT" (OFF in "RD
+                   MDRN"), closing FB -> .1uF -> R275 47K into R372 4.7K at the
+                   phase-inverter tail (Dual Rectifier power-amp sheet).
+                   Chosen as a moderate damping factor: +3.0 dB at f0.
+    Result: +0.8 dB at 40 Hz, +2.6 dB at 80 Hz, +3.0 dB at 100-106 Hz,
+    +1.5 dB at 200 Hz, +0.07 dB at 1 kHz. See docs/red-v2-bass.md. */
+inline SpeakerLoadParams rectoSpeakerLoad()
+{
+    return { 6.4, 25.0, 106.0, 3.0, 3.7 };
 }
 
 /** Channel 1 — Red, voicing v1 (original juicyboi v1.x Red).
-    Brighter FMV (680p treble cap), tight cascade (input tight 95 Hz,
+    Red TMB (680pF treble cap), tight cascade (input tight 95 Hz,
     steep interstage high-passes), moderate stage gain. Kept verbatim so the
     Red v1/v2 switch is a true A/B against the pre-ef9fd35 sound. */
 inline ChannelVoicing redV1()
@@ -99,27 +207,29 @@ inline ChannelVoicing redV1()
     v.inputTightHpHz = 95.0;
     v.postLpHz = 7800.0;
     v.makeup = 0.58f;
+    v.triodeMakeup = 1.553f; // Rev3: +3.8 dB restores the Rev2.4 cascade level (mean over Gain 3-10, +0.5 dB for the boosted defaults)
+    v.triodeDrive = { 0.997f, 0.42f, 1.419f, 2.0f }; // Rev3 drive staging (juicyboi_triode_tune red1 search)
+    v.recoveryDrive = 2.0f; // Red: Rectifier FX-loop recovery / PI stand-in (Rev2.2)
 
-    v.fmvCt = 680e-12;
-    v.fmvCm = 22e-9;
-    v.fmvCb = 22e-9;
-    v.fmvRs = 47e3;
-    v.fmvRt = 250e3;
-    v.fmvRb = 1e6;
-    v.fmvRm = 25e3;
+    v.tmb = redTmb();
     v.presenceHz = 2400.0;
-    fillFmvCentres (v);
     return v;
 }
 
 /** Channel 1 — Red, voicing v2 (default): max-gain / fat-bottom Red.
-    Same FMV as v1. Builds on ef9fd35 (eased high-passes, more drive) and
+    Same TMB set as v1. Builds on ef9fd35 (eased high-passes, more drive) and
     pushes the cascade further: ~12-17% more stage drive, a hotter Gain pot
     ceiling, harder grid-conduction knees and a touch more cold-cathode bias
     on V2A/V2B for denser saturation. To stay musical rather than fuzzy, the
     V2B coupling HP is nudged *up* (palm-mute tightness) and the plate / post
-    low-passes come down a little to keep the extra drive from fizzing. */
-inline ChannelVoicing redV2()
+    low-passes come down a little to keep the extra drive from fizzing.
+    Rev2.3: the cascade is unchanged. The real amp's V2A->V2B coupling is
+    5.4 Hz (C22 .02u, R242 470K + R212 1M) with an unbypassed V2B cathode, but
+    restoring it here adds only +0.6 dB of output bass and costs palm-mute
+    tightness (no blocking dynamics in this static model). The 150 Hz corner
+    is therefore a deliberate deviation; see docs/red-v2-bass.md. The extra low
+    end comes from speakerLoad, applied after the recovery stage. */
+inline ChannelVoicing redV2Rev36()
 {
     ChannelVoicing v;
     v.numStages = 4;
@@ -136,16 +246,97 @@ inline ChannelVoicing redV2()
     v.inputTightHpHz = 65.0;
     v.postLpHz = 7400.0;
     v.makeup = 0.49f; // ~-1.5 dB vs v1: rough level-match so the A/B is about tone, not loudness
+    v.triodeMakeup = 1.520f; // Rev3: +3.6 dB restores the Rev2.4 cascade level (mean over Gain 3-10)
+    v.triodeDrive = { 2.82f, 0.42f, 0.916f, 1.539f }; // Rev3 drive staging (juicyboi_triode_tune red2 search)
+    v.recoveryDrive = 2.0f; // Red: Rectifier FX-loop recovery / PI stand-in (Rev2.2)
+    v.speakerLoad = rectoSpeakerLoad(); // Rev2.3: power-amp / 4x12 low-end interaction
 
-    v.fmvCt = 680e-12;
-    v.fmvCm = 22e-9;
-    v.fmvCb = 22e-9;
-    v.fmvRs = 47e3;
-    v.fmvRt = 250e3;
-    v.fmvRb = 1e6;
-    v.fmvRm = 25e3;
+    v.tmb = redTmb();
     v.presenceHz = 2400.0;
-    fillFmvCentres (v);
+    return v;
+}
+
+/** Rev3.7.1 Red v2 (tag rev3.7.1; = tag rev3.7.0-v3a-pi, bdf76c4; Rev3.8 adds the hybrid V1A on top, redV2() below): the Rev3.6 / Rev2.4 Red v2 above
+    plus two schematic parts it was missing, each kept only after the A/B gate (tighter: shorter
+    LF tail, higher crest, less pre-bump 60-150 Hz; no more than 0.5 dB lost above
+    1.5 kHz; centroid not lower). Mesa/Boogie Dual Rectifier schematic
+    (Boogie_dualrectifier.pdf: preamp sheet RF-1F, power-amp sheet, LDR table):
+      1. V3A cathode R293 1.8K || C33 1uF (LDR10 ON in RD VINT and RD MDRN), the shelf
+         the Rev2.4 cascade omitted: 88.4 Hz zero, 142 Hz pole, -4.1 dB floor (12AX7
+         at the V3A operating point, TriodeParts rectoV3A). It sits after the V2B
+         clipper, so it trims the low-end mush feeding V3A without starving the
+         clipping stages. This is the audible tightener (through a cab: crest +0.4..0.5
+         dB, LF tail and palm-mute decay shorter, cleaner palm gaps).
+      2. PI -> power-grid coupling C31/C32 .047uF into R223/R222 220K = 15.4 Hz, after
+         the recovery stage (POWER-off path; RectPower already has it). The asymmetric
+         recovery curve rectifies the chugs into DC / sub-45 Hz thump that nothing
+         after it removed (-17 dB sub-45 Hz, -13 dB palm-mute sub re total). A cab
+         removes most of that anyway; it mainly frees headroom (peaks -0.9 dB).
+    postRecoveryGain restores the Rev3.6 riff level (the two parts take ~1.0 dB,
+    mostly low end), so the A/B is not a loudness change.
+    redV2SolvedV1A() below adds solved V1A on top (the Rev3.7.0 default; Cory heard it as
+    flubby / neck-pickup on Dec 6 2026, so Rev3.7.1 went back to this voicing). */
+inline ChannelVoicing redV2Rev371()
+{
+    auto v = redV2Rev36();
+    v.cathodeShelfMask = 1u << 3; // 1: V3A R293 1.8K || C33 1uF
+    v.postRecoveryHpHz = 15.4;    // 2: C31/C32 .047uF -> R223/R222 220K
+    v.postRecoveryGain = 1.120f;  // +0.98 dB: Rev3.6 riff level (Gain 7 / 9 mean)
+    return v;
+}
+
+/** Rev3.7.0 Red v2 (tag rev3.7.0; A/B reference only since Rev3.7.1): redV2Rev371() plus V1A as a solved 12AX7 stage
+    (R221 220K plate, R291 1.8K / C31 1uF cathode, R211 1M grid, grid current; TriodeParts
+    rectoV1A, preamp sheet RF-1F) mapped onto the Rev2.4 V1A curve's small-signal gain and
+    half-clip point (drive 1), with NO cathode give-back EQ (0 = the bare schematic cathode;
+    neither Rev3's 0.8 nor Rev3.4's 0.2). It passes the gate (no darkening: centroid +30..40 Hz,
+    >1.5 kHz bands up, LF tail -0.5..-0.7 ms, palm gap -0.6 dB) and costs another ~0.8 dB
+    of 60-150 Hz (-1.1 dB with the cab stand-in); set stageShelfCompensation[0] to 0.5 to give
+    about a third of that back (measured in docs/rect-tight.md). */
+inline ChannelVoicing redV2SolvedV1A()
+{
+    auto v = redV2Rev371();
+    v.solvedStageMask = 1u << 0;
+    v.stageShelfCompensation[0] = 0.0;
+    v.solvedMaskDrive[0] = 1.0f;
+    v.postRecoveryGain = 1.161f;  // +1.30 dB: Rev3.6 riff level
+    return v;
+}
+
+/** Rev3.8 hybrid V1A parameters from the Rev E parts (preamp sheet RF-1F; TriodeParts rectoV1A /
+    rectoV2A, docs/triode.md section 2). 12AX7 at the V1A operating point: mu 100, rp ~62.5K.
+      cathode R291 1.8K || C31 1uF: attack Ck*(Rk || (Ra+rp)/(mu+1)) = 1uF*(1.8K || 2.80K) = 1.10 ms,
+              release Ck*Rk = 1.8 ms. The cathode loop gain is K = wp/wz - 1 = 0.606 (the same K as
+              the 88.4 Hz / 142 Hz V1A shelf), applied only to the even (rectified) current; kCath at
+              amount 1 is 2K, so amount 0.5 puts the cathode term exactly at the schematic K.
+      grid    V1A itself is DC-coupled (10K series, 1M to ground: no cap, so no bias shift at its
+              grid); the slow shift is at the next coupling, V1A plate (220K || rp = 48K) -> C21
+              .02uF -> 1.3M leak, charged by V2A grid current through the 2.9M wiper path (R322
+              2.2M + R241 470K + ~250K wiper): attack C21*(48K + 2.9M) = 59 ms, release
+              C21*(48K + 1.3M) = 27 ms, lumped onto V1A's curve bias (kGrid 1: the overdrive past
+              the knee, duty-weighted by the slow attack, becomes the bias shift). kGrid at amount 1
+              is 4: a calibration, not a part value (the bias-shift depth that one Rev2.4-curve unit
+              of overdrive stands for); measured in docs/rect-tight.md "Rev3.8". */
+inline HybridBias rectoV1AHybrid (float amount)
+{
+    HybridBias h;
+    h.amount = amount;
+    h.kCath = 2.0f * 0.606f;
+    h.kGrid = 4.0f;
+    h.cathAttackS  = 1.0e-6 * (1.8e3 * 2.80e3 / (1.8e3 + 2.80e3));
+    h.cathReleaseS = 1.0e-6 * 1.8e3;
+    h.gridAttackS  = 0.02e-6 * (48.0e3 + 2.9e6);
+    h.gridReleaseS = 0.02e-6 * (48.0e3 + 1.3e6);
+    return h;
+}
+
+/** Rev3.8 Red v2 (default, docs/rect-tight.md "Rev3.8"): Rev3.7.1 (V3A shelf + PI coupling, the
+    Rev2.4 V1A curve) plus the hybrid V1A slow bias dynamics at amount 0.5 (cathode term at the
+    schematic K; tuned against the Rev3.7.1 gate). */
+inline ChannelVoicing redV2()
+{
+    auto v = redV2Rev371();
+    v.hybridV1A = rectoV1AHybrid (0.5f);
     return v;
 }
 
@@ -153,7 +344,7 @@ inline ChannelVoicing redV2()
 inline ChannelVoicing red() { return redV2(); }
 
 /** Channel 2 — Orange: vintage / looser Dual Rec–style path.
-    Softer FMV (500p treble cap), fatter low-mids, slightly less gain. */
+    Softer TMB (500pF treble cap), fatter low-mids, slightly less gain. */
 inline ChannelVoicing orange()
 {
     ChannelVoicing v;
@@ -170,16 +361,11 @@ inline ChannelVoicing orange()
     v.inputTightHpHz = 55.0;
     v.postLpHz = 6400.0;
     v.makeup = 0.68f;
+    v.triodeMakeup = 1.380f; // Rev3: +2.8 dB restores the Rev2.4 cascade level (mean over Gain 3-10)
+    v.triodeDrive = { 0.708f, 0.499f, 1.688f, 2.003f }; // Rev3 drive staging (juicyboi_triode_tune orange search)
 
-    v.fmvCt = 500e-12;
-    v.fmvCm = 22e-9;
-    v.fmvCb = 22e-9;
-    v.fmvRs = 47e3;
-    v.fmvRt = 250e3;
-    v.fmvRb = 1e6;
-    v.fmvRm = 25e3;
+    v.tmb = orangeTmb();
     v.presenceHz = 2200.0;
-    fillFmvCentres (v);
     return v;
 }
 
