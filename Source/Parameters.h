@@ -95,6 +95,10 @@ namespace id
     // 0 = Red v2 (default; every legacy session loads unchanged), 1 = Rev F Circuit
     // (full component-level RF-1F solved 12AX7 cascade).
     inline constexpr const char* rectVoicing    = "rect_voicing";
+    // Rev3.14 (appended, after rect_voicing): 5150-inspired preamp voicing.
+    // 0 = Standard (default; every legacy session loads unchanged), 1 = 5150 Circuit
+    // (full component-level Peavey EVH 5150 drawing 81501510 solved 12AX7 cascade).
+    inline constexpr const char* m5150Voicing   = "m5150_voicing";
 }
 
 /** Parameter ID of the cab HPF or LPF for amp 0 (Rectifier) or 1 (5150). */

@@ -80,6 +80,7 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
       channel5 (p.apvts, pid::m5150Channel, "LEAD", "RHY", true),
       bright (p.apvts, pid::m5150Bright, "BRT", "OFF", true),
       crunch (p.apvts, pid::m5150Crunch, "CRN", "OFF", true),
+      circuit5 (p.apvts, pid::m5150Voicing, "CIRC", "STD", true),
       power (p.apvts, pid::rectPower, "PWR", "OFF", true),
       powerTubes (p.apvts, pid::rectPowerTubes, "EL34", "6L6", true),
       ampMode (p.apvts, pid::rectMode, "VINT", "MDRN", true)
@@ -97,6 +98,7 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
     channel5.extraTip = "5150 channel: Rhythm or Lead (each has its own Pre and Post Gain).";
     bright.extraTip = "Rhythm Bright: treble boost through the Rhythm Pre Gain (strongest at low Pre). Rhythm channel only.";
     crunch.extraTip = "Rhythm Crunch: more gain and a tighter Rhythm pre network. Rhythm channel only.";
+    circuit5.extraTip = "5150-inspired preamp voicing: STD = Standard (Rev3.12 default); CIRC = 5150 Circuit (full EVH 5150 drawing 81501510 solved 12AX7 cascade with local-NFB V5A).";
     power.extraTip = "Rectifier power section: PI -> 4 push-pull power tubes -> OT with NFB, supply sag and its own 4x12 load. "
                      "Off = the Rev3.4.1 sound. Bypassed automatically in Preamp Out.";
     powerTubes.extraTip = "Power tubes: 6L6 (-51 V bias, more headroom, rounder) or EL34 (-39 V bias, more mids, earlier breakup).";
@@ -106,7 +108,7 @@ AmpHead::AmpHead (JuicyboiAudioProcessor& p, Component* popupParent)
                     "(V1A -> 250K Gain / .002u+.001u network -> V2A -> V2B + 1nF snubber -> V3A -> V3B CF). Red channel only.";
     for (auto* t : { &standby, &model })
         addAndMakeVisible (*t);
-    for (auto* t : { &channel, &revF, &input5, &channel5, &bright, &crunch, &power, &powerTubes, &ampMode })
+    for (auto* t : { &channel, &revF, &input5, &channel5, &bright, &crunch, &circuit5, &power, &powerTubes, &ampMode })
         addChildComponent (*t);
     addAndMakeVisible (pilot);
     for (auto& l : knobLabels)
@@ -199,6 +201,7 @@ void AmpHead::updateFaceplate()
     channel5.setVisible (! rect);
     bright.setVisible (! rect);
     crunch.setVisible (! rect);
+    circuit5.setVisible (! rect);
 
     channel.setAlpha (a);
     const bool redActive = ! channel.isOne();
@@ -212,6 +215,7 @@ void AmpHead::updateFaceplate()
     channel5.setAlpha (a);
     bright.setAlpha (a * (rhythm ? 1.0f : 0.45f));
     crunch.setAlpha (a * (rhythm ? 1.0f : 0.45f));
+    circuit5.setAlpha (a);
     // the inactive channel's Pre/Post knobs dim (still editable)
     rhythmPre.setAlpha (a * (rhythm ? 1.0f : 0.6f));
     rhythmPost.setAlpha (a * (rhythm ? 1.0f : 0.6f));
@@ -259,7 +263,17 @@ void AmpHead::layoutKnobs (int m)
     // Rev3.5.1: the Rectifier faceplate has six evenly spaced switches (52 px pitch, 42 px
     // wide): PWR, 6L6/EL34, MDRN/VINT, STBY, 5150/RECT, RED/ORNG. The 5150 layout is unchanged.
     auto place = [] (Component& c, int cx, int w) { c.setBounds (Rectangle<int> (w, 104).withCentre ({ cx, panelCentreY })); };
-    if (m == 1) { place (standby, 194, 44); place (model, 244, 44); place (input5, 298, 52); }
+    if (m == 1)
+    {
+        // Rev3.14: seven evenly spaced 5150 switches (matching the Rectifier row)
+        place (standby,  160, 40);
+        place (model,    206, 40);
+        place (input5,   256, 48);
+        place (channel5, 306, 40);
+        place (bright,   350, 38);
+        place (crunch,   392, 38);
+        place (circuit5, 436, 40);
+    }
     else
     {
         Component* row[] { &power, &powerTubes, &ampMode, &standby, &model, &channel, &revF };
@@ -300,10 +314,6 @@ void AmpHead::layoutKnobs (int m)
 
 void AmpHead::resized()
 {
-    auto place = [] (Component& c, int cx, int w, int h) { c.setBounds (Rectangle<int> (w, h).withCentre ({ cx, panelCentreY })); };
-    place (channel5, 352, 44, 104);
-    place (bright,   400, 42, 104);
-    place (crunch,   444, 42, 104);
     layoutKnobs (shownModel < 0 ? 0 : shownModel);
 }
 

@@ -341,6 +341,10 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::rectVoicing, versionHint }, "Rectifier Red Voicing",
                                                         StringArray { "Red v2", "Rev F Circuit" }, 0));
 
+    // Rev3.14 (appended last): 5150-inspired preamp voicing (0 = Standard default, 1 = 5150 Circuit).
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id::m5150Voicing, versionHint }, "5150 Voicing",
+                                                        StringArray { "Standard", "5150 Circuit" }, 0));
+
     return layout;
 }
 } // namespace jb::params

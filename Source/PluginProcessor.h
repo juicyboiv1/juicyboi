@@ -11,6 +11,7 @@
 #include "dsp/PreampCascade.h"
 #include "dsp/Lead5150.h"
 #include "dsp/Amp5150.h"
+#include "dsp/Circuit5150Cascade.h"
 #include "dsp/LeadPresence.h"
 #include "dsp/LeadResonance.h"
 #include "dsp/ToneStack.h"
@@ -240,6 +241,7 @@ private:
     std::atomic<float>* pRectTubes = nullptr;
     std::atomic<float>* pRectMode = nullptr; // Rev3.5.1: 0 Modern (no NFB), 1 Vintage
     std::atomic<float>* pRectVoicing = nullptr; // Rev3.13: 0 Red v2, 1 Rev F Circuit
+    std::atomic<float>* p5Voicing    = nullptr; // Rev3.14: 0 Standard, 1 5150 Circuit
     float p5 (jb::params::AmpSlot s) const noexcept { return p5150[(size_t) s]->load(); }
     juce::AudioParameterBool* bypassParam = nullptr;
     int baseLatency = 0;
@@ -247,6 +249,7 @@ private:
     // DSP
     jb::dsp::OversampledNonlinear oversampler, leadOversampler;
     jb::dsp::Cascade5150 lead5, rhythm5;      // 5150 Lead / Rhythm channels (Rev2.4)
+    jb::dsp::Circuit5150Cascade lead5Circuit, rhythm5Circuit; // Rev3.14: full EVH 5150 schematic
     jb::dsp::Lead5150Tone leadTone;            // shared 5150 TMB (Low/Mid/High)
     jb::dsp::Power5150 power5;                 // Post Gain -> power section
     jb::dsp::SpeakerLoad5150 speaker5;         // 4x12 load, Resonance at the cab peak
@@ -256,6 +259,7 @@ private:
     jb::dsp::RevFCascade revFCascade;             // Rev3.13: full component-level RF-1F Red voicing
     // Rev3: which solved cascades ran last frame (gating; see processBlock)
     bool riffARunning = false, riffAv1Running = false, riffBRunning = false, revFRunning = false, lead5Running = false, rhythm5Running = false;
+    bool lead5CircuitRunning = false, rhythm5CircuitRunning = false;
     bool leadStereoLinked = true; // Rev3.12.1: ch1 5150 memory matches ch0
     bool revFStereoLinked = true; // Rev3.13: ch1 Rev F Circuit memory matches ch0
     jb::dsp::ToneStack tone;
@@ -295,7 +299,7 @@ private:
     juce::SmoothedValue<float> modelMix; // base-rate, after both amps' gates (Rev2.4)
     juce::SmoothedValue<float> inputGain, masterGain, bypassMix; // base rate (inputGain = shared cal)
     juce::SmoothedValue<float> odMix, odTypeMix, channelMix, redVoiceMix, rectRevFMix; // oversampled rate
-    juce::SmoothedValue<float> odMix5, odTypeMix5, chMix5, postLead5, postRhythm5; // oversampled rate
+    juce::SmoothedValue<float> odMix5, odTypeMix5, chMix5, postLead5, postRhythm5, m5150CircuitMix; // oversampled rate
     juce::SmoothedValue<float> preampOutMix;   // base rate, cab / 5150 load crossfade
     juce::SmoothedValue<float> preampOutMixOs; // 4x rate, Red v2 SpeakerLoad crossfade
     juce::SmoothedValue<float> rectPowerMixOs, rectEl34Mix, rectVintageMix; // Rev3.5, oversampled rate

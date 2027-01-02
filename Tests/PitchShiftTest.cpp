@@ -180,7 +180,7 @@ int pitchShiftValidation()
         for (int i = 0; i < ps.size(); ++i)
             if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (ps[i]))
                 if (r->getParameterID() == "m5150_cab_lpf") idxLpf5 = i;
-        bool order = idxLpf5 >= 0 && ps.size() == idxLpf5 + 1 + 2 * jb::params::numPitchSlots + 6; // + Rev3.5 rect power x3, Rev3.5.1 rect_mode, Rev3.11 m5150_input, Rev3.13 rect_voicing
+        bool order = idxLpf5 >= 0 && ps.size() == idxLpf5 + 1 + 2 * jb::params::numPitchSlots + 7; // + Rev3.5 rect power x3, Rev3.5.1 rect_mode, Rev3.11 m5150_input, Rev3.13 rect_voicing, Rev3.14 m5150_voicing
         for (int a = 0; order && a < 2; ++a)
             for (int s = 0; s < jb::params::numPitchSlots; ++s)
             {

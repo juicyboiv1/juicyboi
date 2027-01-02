@@ -72,6 +72,7 @@ JuicyboiAudioProcessor::JuicyboiAudioProcessor()
     pRectTubes     = apvts.getRawParameterValue (params::id::rectPowerTubes);
     pRectMode      = apvts.getRawParameterValue (params::id::rectMode);
     pRectVoicing   = apvts.getRawParameterValue (params::id::rectVoicing);
+    p5Voicing      = apvts.getRawParameterValue (params::id::m5150Voicing);
 
     voicingA   = dsp::voicings::riffA();   // Red v2
     voicingAv1 = dsp::voicings::riffAv1(); // Red v1
@@ -139,6 +140,10 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     rhythm5.setSwitches (p5Bright->load() > 0.5f, p5Crunch->load() > 0.5f);
     lead5.prepare (osRate);
     rhythm5.prepare (osRate);
+    lead5Circuit.configure (false);
+    rhythm5Circuit.configure (true);
+    lead5Circuit.prepare (osRate);
+    rhythm5Circuit.prepare (osRate);
     leadTone.setKnobs (p5Low->load(), p5Mid->load(), p5High->load());
     leadTone.prepare (osRate); // Rev2.2: TMB + recovery run inside the 4x region
     power5.prepare (osRate, v5);
@@ -217,6 +222,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     chMix5    .reset (osRate, 0.02);
     postLead5 .reset (osRate, 0.02);
     postRhythm5.reset (osRate, 0.02);
+    m5150CircuitMix.reset (osRate, 0.025);
     preampOutMix  .reset (sampleRate, preampOutFadeSeconds);
     preampOutMixOs.reset (osRate, preampOutFadeSeconds);
     rectPowerMixOs.reset (osRate, rectPowerFadeSeconds);
@@ -240,6 +246,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         chMix5    .setCurrentAndTargetValue (p5Channel->load() > 0.5f ? 1.0f : 0.0f);
         postLead5 .setCurrentAndTargetValue (dsp::Power5150::postGain (p5LeadPost->load()));
         postRhythm5.setCurrentAndTargetValue (dsp::Power5150::postGain (p5RhythmPost->load()));
+        m5150CircuitMix.setCurrentAndTargetValue (p5Voicing->load() > 0.5f ? 1.0f : 0.0f);
     }
     {
         const auto po = pPreampOut->load() > 0.5f ? 1.0f : 0.0f;
@@ -254,6 +261,7 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
 
     lastChannel = -1;
     riffARunning = riffAv1Running = riffBRunning = lead5Running = rhythm5Running = false; // Rev3: re-wake from rest
+    lead5CircuitRunning = rhythm5CircuitRunning = false;
     rectPathRunning = amp5PathRunning = false; // Rev3.3.4: inaudible amp paths are skipped
     updateParameters();
     tone.snap();     // passive TMBs: start on the session's knobs/channel, no fade-in
@@ -264,6 +272,8 @@ void JuicyboiAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     sd15.snap();
     lead5.snap();    // 5150 Pre Gain networks / Rhythm switches: no fade-in on load
     rhythm5.snap();
+    lead5Circuit.snap();
+    rhythm5Circuit.snap();
     // Rev3.2: the GEQ-7 circuit runs inside the 4x region (bilinear error < 0.1 dB).
     leadGraphicEq.prepare (osRate, maxChunk * oversampler.getFactor());
     graphicEq.prepare (osRate, maxChunk * oversampler.getFactor()); // after params: snaps EQ to current settings (no fade-in on load)
@@ -283,6 +293,7 @@ void JuicyboiAudioProcessor::releaseResources()
     leadStereoLinked = true;
     revFStereoLinked = true;
     revFRunning = false;
+    lead5CircuitRunning = rhythm5CircuitRunning = false;
 }
 
 bool JuicyboiAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -366,11 +377,18 @@ void JuicyboiAudioProcessor::updateParameters()
 
         lead5.setPreGain (p5LeadPre->load());
         rhythm5.setPreGain (p5RhythmPre->load());
+        lead5Circuit.setPreGain (p5LeadPre->load());
+        rhythm5Circuit.setPreGain (p5RhythmPre->load());
         const bool hi5 = p5Input->load() > 0.5f;
         lead5.setHighInput (hi5);
         rhythm5.setHighInput (hi5);
-        rhythm5.setSwitches (p5Bright->load() > 0.5f, p5Crunch->load() > 0.5f);
+        lead5Circuit.setHighInput (hi5);
+        rhythm5Circuit.setHighInput (hi5);
+        const bool brt5 = p5Bright->load() > 0.5f, crn5 = p5Crunch->load() > 0.5f;
+        rhythm5.setSwitches (brt5, crn5);
+        rhythm5Circuit.setSwitches (brt5, crn5);
         chMix5.setTargetValue (p5Channel->load() > 0.5f ? 1.0f : 0.0f);
+        m5150CircuitMix.setTargetValue (p5Voicing->load() > 0.5f ? 1.0f : 0.0f);
         postLead5.setTargetValue (dsp::Power5150::postGain (p5LeadPost->load()));
         postRhythm5.setTargetValue (dsp::Power5150::postGain (p5RhythmPost->load()));
         leadTone.setKnobs (p5Low->load(), p5Mid->load(), p5High->load());
@@ -673,6 +691,7 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             const auto odAmt5  = odMix5.getNextValue();
             const auto typeAmt5 = odTypeMix5.getNextValue();
             const auto leadAmt = chMix5.getNextValue();       // 0 = Rhythm, 1 = Lead
+            const auto circ5Amt = m5150CircuitMix.getNextValue(); // 0 = Standard, 1 = 5150 Circuit
             const auto gLead   = postLead5.getNextValue();
             const auto gRhythm = postRhythm5.getNextValue();
             const bool boostAudible5 = odAmt5 > 0.0f || odMix5.isSmoothing();
@@ -689,17 +708,25 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
             const bool runRevF = rectAudible && (rectMorph || ((1.0f - chAmt) * rvAmt * revFAmt > 0.0f));
             const bool runAv1  = rectAudible && (rectMorph || ((1.0f - chAmt) * (1.0f - rvAmt) > 0.0f));
             const bool runB    = rectAudible && (rectMorph || chAmt > 0.0f);
-            const bool runLead5   = amp5Audible && (warm || chMix5.isSmoothing() || leadAmt > 0.0f);
-            const bool runRhythm5 = amp5Audible && (warm || chMix5.isSmoothing() || leadAmt < 1.0f);
+            const bool m5Morph    = warm || chMix5.isSmoothing() || m5150CircuitMix.isSmoothing();
+            const bool runLead5   = amp5Audible && (m5Morph || (leadAmt > 0.0f && circ5Amt < 1.0f));
+            const bool runRhythm5 = amp5Audible && (m5Morph || (leadAmt < 1.0f && circ5Amt < 1.0f));
+            const bool runLead5C  = amp5Audible && (m5Morph || (leadAmt > 0.0f && circ5Amt > 0.0f));
+            const bool runRhythm5C = amp5Audible && (m5Morph || (leadAmt < 1.0f && circ5Amt > 0.0f));
             if (runA && ! riffARunning)          riffA.reset();
             if (runRevF && ! revFRunning)        revFCascade.reset();
             if (runAv1 && ! riffAv1Running)      riffAv1.reset();
             if (runB && ! riffBRunning)          riffB.reset();
             if (runLead5 && ! lead5Running)      lead5.reset();
             if (runRhythm5 && ! rhythm5Running)  rhythm5.reset();
+            if (runLead5C && ! lead5CircuitRunning)     lead5Circuit.reset();
+            if (runRhythm5C && ! rhythm5CircuitRunning) rhythm5Circuit.reset();
             riffARunning = runA; revFRunning = runRevF; riffAv1Running = runAv1; riffBRunning = runB;
             lead5Running = runLead5; rhythm5Running = runRhythm5;
+            lead5CircuitRunning = runLead5C; rhythm5CircuitRunning = runRhythm5C;
             if (runRevF) revFCascade.beginFrame();
+            if (runLead5C) lead5Circuit.beginFrame();
+            if (runRhythm5C) rhythm5Circuit.beginFrame();
             float revFCh0 = 0.0f, boostedCh0 = 0.0f;
 
             for (int ch = 0; ch < numProc; ++ch)
@@ -820,8 +847,26 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
                 const auto od5Out  = runOd5  ? od5.process (x5, ch)  : x5;
                 const auto sd15Out = runSd15 ? sd15.process (x5, ch) : x5;
                 const auto boosted5 = x5 + odAmt5 * ((od5Out + typeAmt5 * (sd15Out - od5Out)) - x5);
-                const auto rhy = runRhythm5 ? rhythm5.process (boosted5, ch) * gRhythm : 0.0f;
-                const auto ld  = runLead5   ? lead5.process (boosted5, ch) * gLead     : 0.0f;
+                float rhy, ld;
+                if (circ5Amt <= 0.0f)
+                {
+                    rhy = runRhythm5 ? rhythm5.process (boosted5, ch) * gRhythm : 0.0f;
+                    ld  = runLead5   ? lead5.process (boosted5, ch) * gLead     : 0.0f;
+                }
+                else if (circ5Amt >= 1.0f)
+                {
+                    rhy = runRhythm5C ? rhythm5Circuit.process (boosted5, ch) * gRhythm : 0.0f;
+                    ld  = runLead5C   ? lead5Circuit.process (boosted5, ch) * gLead     : 0.0f;
+                }
+                else
+                {
+                    const auto rhyS = runRhythm5  ? rhythm5.process (boosted5, ch) * gRhythm        : 0.0f;
+                    const auto rhyC = runRhythm5C ? rhythm5Circuit.process (boosted5, ch) * gRhythm : 0.0f;
+                    const auto ldS  = runLead5    ? lead5.process (boosted5, ch) * gLead            : 0.0f;
+                    const auto ldC  = runLead5C   ? lead5Circuit.process (boosted5, ch) * gLead     : 0.0f;
+                    rhy = rhyS + circ5Amt * (rhyC - rhyS);
+                    ld  = ldS  + circ5Amt * (ldC  - ldS);
+                }
                 l[i] = power5.process (leadTone.process (leadAmt >= 1.0f ? ld : (leadAmt <= 0.0f ? rhy : rhy + leadAmt * (ld - rhy)), ch), ch);
               }
             }
@@ -861,6 +906,8 @@ void JuicyboiAudioProcessor::processChunk (juce::AudioBuffer<float>& buffer, int
         sd15.copyChannelState (0, 1);
         lead5.copyChannelState (0, 1);
         rhythm5.copyChannelState (0, 1);
+        lead5Circuit.copyChannelState (0, 1);
+        rhythm5Circuit.copyChannelState (0, 1);
         leadTone.copyChannelState (0, 1);
         power5.copyChannelState (0, 1);
     }

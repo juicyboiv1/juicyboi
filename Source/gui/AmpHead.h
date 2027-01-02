@@ -56,7 +56,7 @@ private:
     // 5150 faceplate (amp 1 set, Rev2.4): no Master, no Input - per-channel Pre and Post Gain
     ParamSlider rhythmPre, leadPre, low5, mid5, high5, rhythmPost, leadPost, leadResonance, leadPresence;
     ToggleSwitch standby, model, channel, revF; // Rev3.5.1: no Red V1/V2 toggle; Rev3.13: Red v2 / Rev F Circuit
-    ToggleSwitch input5, channel5, bright, crunch;
+    ToggleSwitch input5, channel5, bright, crunch, circuit5; // Rev3.14: Standard / 5150 Circuit
     // Rev3.5 Rectifier power section: POWER on/off, 6L6/EL34, Rev3.5.1 Vintage/Modern (NFB on/off)
     ToggleSwitch power, powerTubes, ampMode;
     int powerUiState = -1; ///< (POWER on, Preamp Out) last shown, for the dimming
